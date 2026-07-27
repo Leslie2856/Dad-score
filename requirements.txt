@@ -1,0 +1,9 @@
+streamlit
+pandas
+sentence-transformers
+scikit-learn
+plotly
+networkx
+rapidfuzz
+pytest
+openai

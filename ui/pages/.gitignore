@@ -1,0 +1,47 @@
+# Environnement virtuel
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Fichiers système
+.DS_Store
+Thumbs.db
+
+# Variables d'environnement
+.env
+.env.*
+
+# Secrets
+*.key
+*.pem
+
+# IDE
+.vscode/
+
+# Cache
+.cache/
+.pytest_cache/
+
+# Logs
+*.log
+
+# Données temporaires
+temp/
+tmp/
+
+# Fichiers générés
+*.csv
+*.xlsx
+
+# Modèles IA lourds
+*.pt
+*.pth
+*.bin
+*.safetensors
