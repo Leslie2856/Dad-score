@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block extra_head %}
+<style>
+    .src-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+    .src-type { display:inline-block; font-size:.72rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase;
+                color:var(--text-secondary); background:#f1f0ec; border-radius:999px; padding:3px 10px; margin-bottom:8px; }
+    .src-head h2 { margin:0; font-size:1.25rem; line-height:1.35; }
+    .src-meta { color:var(--text-secondary); font-size:.85rem; margin-top:6px; }
+    .src-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .src-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:var(--radius-sm);
+               border:1px solid #dcd6c7; background:#fff; color:var(--text-primary); text-decoration:none; font-size:.85rem; cursor:pointer; }
+    .src-btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+    .src-pdf { width:100%; height:72vh; border:1px solid #e6e1d6; border-radius:var(--radius-sm); background:#fff; margin-bottom:18px; }
+    .src-note { background:#fbf8f1; border:1px solid #efe6d2; border-radius:var(--radius-sm); padding:10px 14px;
+                font-size:.85rem; color:var(--text-secondary); margin-bottom:18px; }
+    .src-passage { background:#fff; border:1px solid #eee9df; border-radius:var(--radius-sm); padding:14px 18px;
+                   margin-bottom:10px; white-space:pre-wrap; line-height:1.6; font-size:.92rem; }
+    .src-passage.cible { border-color:var(--primary); box-shadow:0 0 0 3px rgba(0,0,0,.04); background:#fffdf6; }
+    .src-passage .lbl { display:block; font-size:.72rem; font-weight:600; color:var(--text-secondary); margin-bottom:6px; white-space:normal; }
+    .src-passage.cible .lbl { color:var(--primary); }
+    .src-autres { margin:14px 0 8px; }
+    .src-hidden { display:none; }
+    mark { background:#ffe58a; padding:0 2px; border-radius:2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="src-head">
+        <div>
+            <span class="src-type">{{ type_libelle }}</span>
+            <h2>{{ titre }}</h2>
+            <div class="src-meta">
+                {% if fichier %}Fichier : {{ fichier }}{% endif %}{% if page %} · page {{ page }}{% endif %}
+            </div>
+        </div>
+        <div class="src-actions">
+            {% if pdf_url %}<a class="src-btn primary" href="{{ pdf_url }}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> Ouvrir le PDF</a>{% endif %}
+            <a class="src-btn" href="javascript:history.back()"><i class="fas fa-arrow-left"></i> Retour</a>
+        </div>
+    </div>
+
+    {% if pdf_url %}
+        <iframe class="src-pdf" src="{{ pdf_url }}" title="{{ titre }}"></iframe>
+    {% elif fichier %}
+        <div class="src-note">
+            <i class="fas fa-info-circle"></i>
+            Le fichier original n'est pas présent sur ce poste : voici le texte indexé de la source.
+            Pour afficher le PDF, placez-le dans <code>data/sources/</code> (ou <code>data/pdfs/</code>).
+        </div>
+    {% endif %}
+
+    {% with total=passages|length %}
+    {% if total %}
+        {% for p in passages %}{% if p.cible %}
+            <div class="src-passage cible" id="passage-cible">
+                <span class="lbl"><i class="fas fa-crosshairs"></i> Passage utilisé{% if p.page %} — page {{ p.page }}{% endif %}</span>{{ p.texte }}
+            </div>
+        {% endif %}{% endfor %}
+
+        {% if total > 1 %}
+        <div class="src-autres">
+            <button type="button" class="src-btn" id="toggleAutres"><i class="fas fa-align-left"></i> Afficher tout le texte ({{ total }} passages)</button>
+        </div>
+        <div id="autresPassages" class="src-hidden">
+            {% for p in passages %}
+            <div class="src-passage{% if p.cible %} cible{% endif %}">
+                <span class="lbl">{% if p.cible %}Passage utilisé{% else %}Passage {{ forloop.counter }}{% endif %}{% if p.page %} — page {{ p.page }}{% endif %}</span>{{ p.texte }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% else %}
+        <div class="src-note">Aucun texte indexé n'a été trouvé pour cette source.</div>
+    {% endif %}
+    {% endwith %}
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const btn = document.getElementById('toggleAutres');
+    if (btn) btn.addEventListener('click', function () {
+        const box = document.getElementById('autresPassages');
+        box.classList.toggle('src-hidden');
+        btn.innerHTML = box.classList.contains('src-hidden')
+            ? '<i class="fas fa-align-left"></i> Afficher tout le texte'
+            : '<i class="fas fa-compress-alt"></i> Masquer le texte complet';
+    });
+    // Met en évidence « Article N » s'il figure dans le passage utilisé
+    const cible = document.getElementById('passage-cible');
+    const art = new URLSearchParams(location.search).get('article');
+    if (cible && art) {
+        const re = new RegExp('(Article\\s*n?°?\\s*' + art.replace(/\D/g, '') + '\\b)', 'gi');
+        cible.innerHTML = cible.innerHTML.replace(re, '<mark>$1</mark>');
+    }
+    if (cible) cible.scrollIntoView({ block: 'center' });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,754 @@
+"""
+Views DAD-SCORE — 3 pages : dashboard (visualisation), détection d'anomalies (upload + RAG + similarité), chat.
+
+Les analyses lourdes (détection d'anomalie, conformité) sont exécutées dans
+un thread séparé et suivies via le modèle AnalysisTask : la page rend la
+main immédiatement, l'utilisateur peut naviguer ailleurs, et le résultat
+apparaît dès qu'il est prêt (polling JS sur /tache/<id>/statut/).
+"""
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.core.files.storage import FileSystemStorage
+from django.contrib import messages
+from django.utils import timezone
+from django.db.models import Count
+from django.http import HttpResponse, JsonResponse
+import logging
+import csv
+import json
+import threading
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
+from types import SimpleNamespace
+
+from .models import Document, Marche, Conversation, AnalysisTask
+from .services.ollama_service import ollama_service
+from .services.document_processor import document_processor
+from .services.extraction_service import extract_structured_data
+from .services.ingestion_service import ingest_marche
+from .services import anomaly_detector, similarity_detector
+from .services.excel_export_service import build_excel_report
+from .services.similar_marches_service import find_similar_marches
+from .services import conformity_checker
+
+logger = logging.getLogger(__name__)
+
+
+# Tâches dont le thread tourne dans CE processus. Une tâche EN_COURS absente
+# de cet ensemble est orpheline (thread tué par un redémarrage du serveur).
+_TACHES_ACTIVES = set()
+_TACHES_LOCK = threading.Lock()
+
+
+def _lancer_tache(target, tache_id):
+    def _run():
+        try:
+            target(tache_id)
+        finally:
+            with _TACHES_LOCK:
+                _TACHES_ACTIVES.discard(str(tache_id))
+    with _TACHES_LOCK:
+        _TACHES_ACTIVES.add(str(tache_id))
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _avec_connexion_db_fermee(fn, *args, **kwargs):
+    """Exécute fn dans un thread annexe puis libère sa connexion DB."""
+    from django.db import connection
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        connection.close()
+
+
+def _nettoyer_taches_orphelines(user):
+    """Passe en ERREUR les tâches EN_COURS dont le thread n'existe plus."""
+    with _TACHES_LOCK:
+        actives = set(_TACHES_ACTIVES)
+    for t in AnalysisTask.objects.filter(user=user, statut='EN_COURS'):
+        if str(t.id) not in actives:
+            t.statut = 'ERREUR'
+            t.erreur = "Analyse interrompue (le serveur a redémarré). Veuillez relancer l'analyse."
+            t.date_fin = timezone.now()
+            t.save()
+
+
+@login_required
+def accueil_view(request):
+    context = {
+        'page_title': 'Accueil',
+        'active_page': 'accueil',
+        'total_marches': Marche.objects.count(),
+        'marches_analyses': Marche.objects.exclude(dernier_score_anomalie__isnull=True).count(),
+        'conversations': Conversation.objects.filter(user=request.user).count(),
+    }
+    return render(request, 'dashboard/accueil.html', context)
+
+
+@login_required
+def dashboard_view(request):
+    marches = Marche.objects.all()
+    marches_analyses = marches.exclude(dernier_score_anomalie__isnull=True).order_by('-derniere_analyse_date')
+    dernier_marche = marches_analyses.first()
+    
+    # Calcul des statistiques avancées
+    total_marches = marches.count()
+    nb_analyses = marches_analyses.count()
+    total_anomalies = sum(len(m.dernieres_anomalies or []) for m in marches_analyses)
+    
+    # Calcul des scores
+    scores = [m.dernier_score_anomalie for m in marches_analyses if m.dernier_score_anomalie is not None]
+    score_moyen = sum(scores) / len(scores) if scores else 0
+    
+    # Distribution des scores
+    nb_bon = sum(1 for s in scores if s >= 70)
+    nb_moyen = sum(1 for s in scores if 40 <= s < 70)
+    nb_faible = sum(1 for s in scores if s < 40)
+    
+    # Pourcentages
+    total = nb_bon + nb_moyen + nb_faible
+    pourcentage_bon = (nb_bon / total * 100) if total > 0 else 0
+    pourcentage_moyen = (nb_moyen / total * 100) if total > 0 else 0
+    pourcentage_faible = (nb_faible / total * 100) if total > 0 else 0
+    pourcentage_analyse = (nb_analyses / total_marches * 100) if total_marches > 0 else 0
+    
+    # Données pour l'évolution des scores (derniers 10)
+    dernieres_analyses = marches_analyses[:10]
+    dates_labels = [m.derniere_analyse_date.strftime('%d/%m') for m in dernieres_analyses if m.derniere_analyse_date]
+    scores_data = [float(m.dernier_score_anomalie or 0) for m in dernieres_analyses]
+    
+    # Inverser pour avoir l'ordre chronologique
+    dates_labels.reverse()
+    scores_data.reverse()
+    
+    context = {
+        'page_title': 'Tableau de bord',
+        'active_page': 'dashboard',
+        'marches_analyses_exist': nb_analyses > 0,
+        'statistiques': {
+            'total_marches': total_marches,
+            'marches_analyses': nb_analyses,
+            'score_moyen': score_moyen,
+            'total_anomalies': total_anomalies,
+            'pourcentage_analyse': pourcentage_analyse,
+            'nb_bon': nb_bon,
+            'nb_moyen': nb_moyen,
+            'nb_faible': nb_faible,
+            'pourcentage_bon': pourcentage_bon,
+            'pourcentage_moyen': pourcentage_moyen,
+            'pourcentage_faible': pourcentage_faible,
+        },
+        'dernier_marche': dernier_marche,
+        'dernieres_analyses': dernieres_analyses,
+        'dates_labels': dates_labels,
+        'scores_data': scores_data,
+    }
+    return render(request, 'dashboard/dashboard.html', context)
+
+
+def _get_attr_or_key(obj, key, default=None):
+    """Lit `key` que `obj` soit un dict ou un objet (utile car on ne connaît
+    pas à l'avance le format exact renvoyé par find_similar_marches)."""
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _serialiser_marches_similaires(marches_similaires):
+    """Transforme les résultats de find_similar_marches en structures
+    JSON-sérialisables, pour pouvoir les stocker en base (AnalysisTask)."""
+    resultats = []
+    for ms in marches_similaires or []:
+        item = {
+            'score_pct': _get_attr_or_key(ms, 'score_pct'),
+            'source': _get_attr_or_key(ms, 'source'),
+        }
+        lien = _get_attr_or_key(ms, 'lien')
+        if lien:
+            from .services.source_links import source_url
+            item['url'] = source_url(lien)
+        ms_marche = _get_attr_or_key(ms, 'marche')
+        if ms_marche:
+            item['marche'] = {
+                'id': str(_get_attr_or_key(ms_marche, 'id')),
+                'reference': _get_attr_or_key(ms_marche, 'reference'),
+                'entite': _get_attr_or_key(ms_marche, 'entite'),
+                'objet': _get_attr_or_key(ms_marche, 'objet'),
+            }
+        else:
+            item['text'] = _get_attr_or_key(ms, 'text')
+        resultats.append(item)
+    return resultats
+
+
+def _fusionner_anomalies(*listes):
+    """Fusionne les anomalies des différentes détections : supprime les doublons
+    (même texte) et trie par gravité (élevée, moyenne, faible)."""
+    import re
+    ordre = {'elevee': 0, 'élevée': 0, 'moyenne': 1, 'faible': 2}
+    vues, resultat = set(), []
+    for liste in listes:
+        for a in liste or []:
+            if not isinstance(a, dict) or not a.get('description'):
+                continue
+            cle = re.sub(r'\W+', ' ', str(a['description']).lower()).strip()[:160]
+            if cle in vues:
+                continue
+            vues.add(cle)
+            a['gravite'] = str(a.get('gravite') or 'moyenne').lower().replace('é', 'e')
+            resultat.append(a)
+    resultat.sort(key=lambda a: ordre.get(a['gravite'], 1))
+    return resultat
+
+
+_LIBELLES_TYPE = {
+    'collusion': ('Collusion', 'fa-people-arrows'),
+    'statistique': ('Montant atypique', 'fa-chart-bar'),
+    'rag': ('Analyse IA', 'fa-robot'),
+    'ia': ('Analyse IA', 'fa-robot'),
+}
+
+
+def _preparer_affichage_resultat(resultat):
+    """Dédoublonne/trie les anomalies (y compris des anciens résultats) et ajoute
+    les libellés d'affichage."""
+    resultat = dict(resultat or {})
+    anomalies = _fusionner_anomalies(resultat.get('anomalies_detail', []))
+    for a in anomalies:
+        libelle, icone = _LIBELLES_TYPE.get(str(a.get('type') or 'ia').lower(), ('Analyse IA', 'fa-robot'))
+        a['type_label'], a['type_icon'] = libelle, icone
+        if not a.get('titre'):
+            # « Titre : explication » -> titre séparé
+            desc = str(a.get('description', ''))
+            if ' : ' in desc[:90]:
+                a['titre'], a['description'] = desc.split(' : ', 1)
+    resultat['anomalies_detail'] = anomalies
+    resultat['nb_par_gravite'] = {
+        g: sum(1 for a in anomalies if a.get('gravite') == g) for g in ('elevee', 'moyenne', 'faible')
+    }
+    return resultat
+
+
+def _dedoublonner_similaires(similaires, marche=None):
+    from .services.similar_marches_service import _norm_ref
+    courante = _norm_ref(getattr(marche, 'reference', '') or '')
+    vus, sortie = set(), []
+    for ms in similaires or []:
+        ref = ((ms.get('marche') or {}).get('reference') or '') if isinstance(ms, dict) else ''
+        k = _norm_ref(ref)
+        if k and (k == courante or k in vus):
+            continue
+        if k:
+            vus.add(k)
+        sortie.append(ms)
+    return sortie
+
+
+def _traiter_anomalie(tache_id):
+    """
+    Exécuté dans un thread séparé (voir detection_anomalie_view).
+    Reprend exactement la logique d'analyse qui était auparavant en ligne
+    dans la vue : extraction, ingestion, détection statistique + RAG,
+    recherche de marchés similaires.
+    """
+    tache = AnalysisTask.objects.get(id=tache_id)
+    try:
+        fichier_like = SimpleNamespace(name=tache.nom_fichier)
+        contenu = document_processor.extraire_texte(fichier_like, tache.fichier_path)
+
+        if not contenu or len(contenu.strip()) < 30:
+            tache.statut = 'ERREUR'
+            tache.erreur = "Impossible d'extraire du texte exploitable de ce document."
+            tache.date_fin = timezone.now()
+            tache.save()
+            return
+
+        # Les deux appels au modèle sont indépendants : on les lance EN PARALLÈLE
+        # (détection RAG/LLM en arrière-plan pendant l'extraction structurée).
+        executor = ThreadPoolExecutor(max_workers=1)
+        futur_rag = executor.submit(_avec_connexion_db_fermee, anomaly_detector.detect_anomalies, contenu)
+        executor.shutdown(wait=False)
+
+        extraction = extract_structured_data(contenu)
+
+        ingestion = ingest_marche(extraction, user=tache.user, document_source=tache.nom_fichier)
+        marche = ingestion['marche']
+
+        Document.objects.create(
+            user=tache.user,
+            nom=tache.nom_fichier,
+            type_document='OFFRE',
+            fichier=tache.fichier_path,
+            contenu_text=contenu,
+            statut='ANALYSE',
+            date_analyse=timezone.now(),
+        )
+
+        # Détection statistique/similarité (indépendante du LLM)
+        resultat_similarite = similarity_detector.detect_similarity_anomalies(marche)
+
+        # Détection RAG/LLM
+        resultat_rag = futur_rag.result()
+
+        # Fusion — on garde les vraies gravité/type de chaque source, pas de valeurs placeholder
+        anomalies_combinees = _fusionner_anomalies(
+            resultat_similarite.get('anomalies_detail', []),
+            resultat_rag.get('anomalies_detail', []),
+        )
+        score_final = min(
+            resultat_similarite.get('score', 100),
+            resultat_rag.get('score') if resultat_rag.get('score') is not None else 100,
+        )
+
+        resultat_combine = {
+            'score': score_final,
+            'anomalies_detail': anomalies_combinees,
+            'resume': resultat_rag.get('resume') or resultat_similarite.get('resume', ''),
+            'recommandations': resultat_rag.get('recommandations', ''),
+            'rag_context_used': resultat_rag.get('rag_context_used', False),
+        }
+
+        marche.dernier_score_anomalie = score_final
+        marche.dernieres_anomalies = anomalies_combinees
+        marche.derniere_analyse_date = timezone.now()
+        marche.save()
+
+        # Marchés similaires par cosinus similarité
+        marches_similaires = find_similar_marches(marche, top_n=5)
+
+        tache.marche = marche
+        tache.resultat = resultat_combine
+        tache.marches_similaires = _serialiser_marches_similaires(marches_similaires)
+        tache.statut = 'TERMINE'
+        tache.date_fin = timezone.now()
+        tache.save()
+
+    except Exception as e:
+        logger.error(f"Erreur détection anomalie (tâche {tache_id}): {str(e)}")
+        tache.statut = 'ERREUR'
+        tache.erreur = str(e)
+        tache.date_fin = timezone.now()
+        tache.save()
+
+
+@login_required
+def detection_anomalie_view(request):
+    """
+    Upload d'un document -> lance l'analyse dans un thread séparé et
+    redirige aussitôt. La page affiche l'état de la dernière tâche de
+    l'utilisateur (EN_COURS avec polling, TERMINE avec résultat, ou
+    ERREUR), qu'il ait navigué ailleurs entre-temps ou non.
+    """
+    context = {
+        'page_title': 'Détection d\'anomalies',
+        'active_page': 'detection_anomalie',
+        'resultat': None,
+        'marche': None,
+        'marches_similaires': None,
+        'tache': None,
+    }
+
+    if request.method == 'POST' and request.FILES.get('fichier'):
+        fichier = request.FILES['fichier']
+
+        try:
+            fs = FileSystemStorage(location='media/documents/')
+            filename = fs.save(fichier.name, fichier)
+            file_path = fs.path(filename)
+
+            tache = AnalysisTask.objects.create(
+                user=request.user,
+                type_tache='ANOMALIE',
+                nom_fichier=fichier.name,
+                fichier_path=file_path,
+            )
+            _lancer_tache(_traiter_anomalie, tache.id)
+
+            messages.info(request, f"Analyse de « {fichier.name} » lancée. Vous pouvez naviguer sur d'autres pages, le résultat apparaîtra ici dès qu'il sera prêt.")
+            return redirect('dashboard:detection_anomalie')
+
+        except Exception as e:
+            logger.error(f"Erreur lancement analyse anomalie: {str(e)}")
+            messages.error(request, f"Erreur lors du lancement de l'analyse: {str(e)}")
+            return render(request, 'dashboard/detection_anomalie.html', context)
+
+    # Pas d'upload dans cette requête : on affiche l'état de la dernière tâche
+    _nettoyer_taches_orphelines(request.user)
+    tache = AnalysisTask.objects.filter(user=request.user, type_tache='ANOMALIE').first()
+    if tache:
+        context['tache'] = tache
+        if tache.statut == 'TERMINE':
+            context['resultat'] = _preparer_affichage_resultat(tache.resultat)
+            context['marche'] = tache.marche
+            context['marches_similaires'] = _dedoublonner_similaires(tache.marches_similaires, tache.marche)
+
+    return render(request, 'dashboard/detection_anomalie.html', context)
+
+
+@login_required
+def statut_tache_view(request, tache_id):
+    """
+    Endpoint JSON interrogé en polling par le JS des pages détection
+    d'anomalie / conformité, pour savoir si la tâche en cours est terminée.
+    """
+    _nettoyer_taches_orphelines(request.user)
+    tache = get_object_or_404(AnalysisTask, id=tache_id, user=request.user)
+    return JsonResponse({
+        'statut': tache.statut,
+        'erreur': tache.erreur,
+    })
+
+
+@login_required
+def export_excel_view(request, marche_id):
+    """Exporte les résultats d'analyse au format Excel"""
+    marche = get_object_or_404(Marche, id=marche_id)
+
+    if marche.dernier_score_anomalie is None:
+        messages.error(request, "Ce marché n'a pas encore été analysé.")
+        return redirect('dashboard:detection_anomalie')
+
+    resultat = {
+        'score': marche.dernier_score_anomalie,
+        'anomalies_detail': marche.dernieres_anomalies or [],
+        'resume': '',
+        'recommandations': '',
+    }
+
+    excel_bytes = build_excel_report(marche, resultat)
+
+    response = HttpResponse(
+        excel_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    safe_ref = "".join(c if c.isalnum() else "_" for c in marche.reference)[:50]
+    response['Content-Disposition'] = f'attachment; filename="analyse_{safe_ref}_{marche.derniere_analyse_date.strftime("%Y%m%d")}.xlsx"'
+    return response
+
+
+@login_required
+def export_csv_view(request, marche_id):
+    """
+    Exporte les résultats d'analyse d'un marché au format CSV
+    """
+    marche = get_object_or_404(Marche, id=marche_id)
+
+    if marche.dernier_score_anomalie is None:
+        messages.error(request, "Ce marché n'a pas encore été analysé.")
+        return redirect('dashboard:detection_anomalie')
+
+    # Créer la réponse CSV
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    safe_ref = "".join(c if c.isalnum() else "_" for c in marche.reference)[:50]
+    response['Content-Disposition'] = f'attachment; filename="analyse_{safe_ref}_{marche.derniere_analyse_date.strftime("%Y%m%d")}.csv"'
+    
+    # Ajouter le BOM pour UTF-8 (compatibilité Excel)
+    response.write('\ufeff')
+    
+    writer = csv.writer(response, delimiter=';')
+    
+    # En-têtes
+    writer.writerow([
+        'Référence du marché',
+        'Entité',
+        'Score (sur 100)',
+        "Date d'analyse",
+        "Nombre d'anomalies",
+        "Type d'anomalie",
+        "Gravité",
+        "Description de l'anomalie",
+        "Recommandations"
+    ])
+    
+    anomalies = marche.dernieres_anomalies if marche.dernieres_anomalies else []
+    
+    if anomalies:
+        for anomalie in anomalies:
+            writer.writerow([
+                marche.reference,
+                marche.entite,
+                marche.dernier_score_anomalie,
+                marche.derniere_analyse_date.strftime('%d/%m/%Y %H:%M'),
+                len(anomalies),
+                anomalie.get('type', 'rag') if isinstance(anomalie, dict) else 'rag',
+                anomalie.get('gravite', 'non spécifiée') if isinstance(anomalie, dict) else 'non spécifiée',
+                anomalie.get('description', '') if isinstance(anomalie, dict) else str(anomalie),
+                ''  # Pas de recommandations dans les anomalies individuelles
+            ])
+    else:
+        # Si pas d'anomalies, une ligne avec les infos de base
+        writer.writerow([
+            marche.reference,
+            marche.entite,
+            marche.dernier_score_anomalie,
+            marche.derniere_analyse_date.strftime('%d/%m/%Y %H:%M'),
+            '0',
+            '-',
+            '-',
+            'Aucune anomalie détectée',
+            ''
+        ])
+    
+    return response
+
+
+@login_required
+def chat_view(request):
+    conversation_id = request.GET.get('conversation_id')
+    conversation = None
+
+    if conversation_id:
+        conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+    else:
+        conversation = Conversation.objects.filter(user=request.user).order_by('-date_modification').first()
+        if not conversation:
+            conversation = Conversation.objects.create(user=request.user, titre="Nouvelle conversation")
+
+    context = {
+        'page_title': 'Chat intelligent',
+        'active_page': 'chat',
+        'conversation': conversation,
+        'conversations_list': Conversation.objects.filter(user=request.user).order_by('-date_modification'),
+        # Nommé 'chat_messages' et NON 'messages' : base.html affiche déjà
+        # les notifications flash de Django sous la clé 'messages'.
+        'chat_messages': conversation.messages if conversation else [],
+    }
+
+    if request.method == 'POST':
+        user_message = request.POST.get('message', '').strip()
+        is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest'
+
+        if user_message:
+            messages_list = conversation.messages or []
+            messages_list.append({
+                'sender': 'user',
+                'message': user_message,
+                'timestamp': timezone.now().isoformat()
+            })
+
+            response = ollama_service.chat_marche_public(
+                user_message,
+                messages_list[-5:],
+                user=request.user
+            )
+
+            ai_message = response.get('response', 'Je n\'ai pas pu traiter votre demande.')
+            messages_list.append({
+                'sender': 'ai',
+                'message': ai_message,
+                'timestamp': timezone.now().isoformat()
+            })
+
+            conversation.messages = messages_list
+            conversation.date_modification = timezone.now()
+
+            if len(messages_list) == 2:
+                conversation.titre = user_message[:50] + ('...' if len(user_message) > 50 else '')
+
+            conversation.save()
+
+            if is_ajax:
+                from .templatetags.dashboard_extras import markdownify
+                # HTML déjà converti (Markdown -> HTML, tableaux compris) :
+                # le JS n'a plus qu'à l'insérer tel quel, pas de Markdown
+                # brut affiché à l'écran.
+                return JsonResponse({
+                    'message_html': str(markdownify(ai_message)),
+                    'conversation_id': str(conversation.id),
+                    'conversation_titre': conversation.titre,
+                })
+
+            context['conversation'] = conversation
+            context['chat_messages'] = messages_list
+
+        elif is_ajax:
+            return JsonResponse({'error': 'message vide'}, status=400)
+
+    return render(request, 'dashboard/chat.html', context)
+
+@login_required
+def supprimer_conversation(request, conversation_id):
+    if request.method == 'POST':
+        conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+        conversation.delete()
+        messages.success(request, 'La conversation a été supprimée.')
+
+    return redirect('dashboard:chat')
+
+
+def _traiter_conformite(tache_id):
+    """Exécuté dans un thread séparé (voir conformite_view)."""
+    tache = AnalysisTask.objects.get(id=tache_id)
+    try:
+        fichier_like = SimpleNamespace(name=tache.nom_fichier)
+        contenu = document_processor.extraire_texte(fichier_like, tache.fichier_path)
+
+        if not contenu or len(contenu.strip()) < 30:
+            tache.statut = 'ERREUR'
+            tache.erreur = "Impossible d'extraire du texte exploitable de ce document."
+            tache.date_fin = timezone.now()
+            tache.save()
+            return
+
+        resultat = conformity_checker.check_conformity(contenu)
+
+        tache.resultat = resultat
+        tache.statut = 'TERMINE'
+        tache.date_fin = timezone.now()
+        tache.save()
+
+    except Exception as e:
+        logger.error(f"Erreur vérification conformité (tâche {tache_id}): {str(e)}")
+        tache.statut = 'ERREUR'
+        tache.erreur = str(e)
+        tache.date_fin = timezone.now()
+        tache.save()
+
+
+@login_required
+def conformite_view(request):
+    context = {
+        'page_title': 'Conformité réglementaire',
+        'active_page': 'conformite',
+        'resultat': None,
+        'nom_fichier': None,
+        'tache': None,
+    }
+
+    if request.method == 'POST' and request.FILES.get('fichier'):
+        fichier = request.FILES['fichier']
+        try:
+            fs = FileSystemStorage(location='media/documents/')
+            filename = fs.save(fichier.name, fichier)
+            file_path = fs.path(filename)
+
+            tache = AnalysisTask.objects.create(
+                user=request.user,
+                type_tache='CONFORMITE',
+                nom_fichier=fichier.name,
+                fichier_path=file_path,
+            )
+            _lancer_tache(_traiter_conformite, tache.id)
+
+            messages.info(request, f"Vérification de « {fichier.name} » lancée. Vous pouvez naviguer sur d'autres pages, le résultat apparaîtra ici dès qu'il sera prêt.")
+            return redirect('dashboard:conformite')
+
+        except Exception as e:
+            logger.error(f"Erreur lancement vérification conformité: {str(e)}")
+            messages.error(request, f"Erreur lors du lancement de la vérification: {str(e)}")
+            return render(request, 'dashboard/conformite.html', context)
+
+    _nettoyer_taches_orphelines(request.user)
+    tache = AnalysisTask.objects.filter(user=request.user, type_tache='CONFORMITE').first()
+    if tache:
+        context['tache'] = tache
+        context['nom_fichier'] = tache.nom_fichier
+        if tache.statut == 'TERMINE':
+            context['resultat'] = tache.resultat
+
+    return render(request, 'dashboard/conformite.html', context)
+
+# ============================================================
+# SOURCES CLIQUABLES
+# ============================================================
+
+def _int_ou_none(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+@login_required
+def source_view(request):
+    """
+    Affiche une source citée par le chatbot ou l'analyse : le PDF à la bonne page
+    s'il est présent localement, et dans tous les cas le texte indexé, avec le
+    passage utilisé mis en évidence.
+    """
+    from urllib.parse import urlencode
+    from django.urls import reverse
+    from .services.source_links import trouver_fichier
+    from .services.rag_utils import _label_fichier
+
+    kind = request.GET.get('kind', '')
+    fichier = request.GET.get('file', '')
+    page = _int_ou_none(request.GET.get('page'))
+    idx = _int_ou_none(request.GET.get('idx'))
+    chunk = _int_ou_none(request.GET.get('chunk'))
+    doc_id = request.GET.get('id', '')
+
+    passages = []   # liste de dicts {texte, page, cible}
+    titre = _label_fichier(fichier) if fichier else "Source"
+    type_libelle = {'reglementation': 'Texte réglementaire', 'corpus': 'Quotidien des marchés publics',
+                    'historique': 'Marché historique'}.get(kind, 'Source')
+
+    try:
+        if kind == 'reglementation' and fichier:
+            from .services.vector_store import get_collection, REGLEMENTATION_COLLECTION
+            data = get_collection(REGLEMENTATION_COLLECTION).get(
+                where={"filename": fichier}, include=["documents", "metadatas"])
+            lignes = sorted(
+                zip(data.get('ids') or [], data.get('documents') or [], data.get('metadatas') or []),
+                key=lambda t: _int_ou_none((t[2] or {}).get('chunk_id')) or 0)
+            for cid, txt, meta in lignes:
+                c = _int_ou_none((meta or {}).get('chunk_id'))
+                passages.append({'texte': txt, 'page': None,
+                                 'cible': (doc_id and cid == doc_id) or (chunk is not None and c == chunk)})
+
+        elif kind == 'corpus':
+            from .services.faiss_rag_service import load_faiss_data
+            documents, _emb, metadata = load_faiss_data()
+            nom = (fichier or '').lower()
+            for i, meta in enumerate(metadata):
+                meta = meta or {}
+                src = (meta.get('source_pdf') or meta.get('source') or meta.get('pdf') or '').lower()
+                if (nom and src == nom) or (not nom and i == idx):
+                    passages.append({'texte': documents[i], 'page': meta.get('page'), 'cible': i == idx})
+            passages.sort(key=lambda p: _int_ou_none(p['page']) or 0)
+
+        elif kind == 'historique' and doc_id:
+            from .services.vector_store import get_collection, HISTORIQUE_COLLECTION
+            data = get_collection(HISTORIQUE_COLLECTION).get(ids=[doc_id], include=["documents"])
+            for txt in data.get('documents') or []:
+                passages.append({'texte': txt, 'page': None, 'cible': True})
+            marche = Marche.objects.filter(id=doc_id).first() if doc_id else None
+            if marche:
+                titre = f"{marche.reference or 'Marché'} — {marche.entite or ''}".strip(' —')
+    except Exception as e:
+        logger.exception(f"Erreur affichage source : {e}")
+
+    chemin = trouver_fichier(fichier) if fichier else None
+    pdf_url = None
+    if chemin and chemin.suffix.lower() == '.pdf':
+        pdf_url = reverse('dashboard:source_fichier') + '?' + urlencode({'file': chemin.name})
+        if page:
+            pdf_url += f'#page={page}'
+
+    return render(request, 'dashboard/source.html', {
+        'page_title': 'Source',
+        'active_page': 'chat',
+        'titre': titre,
+        'type_libelle': type_libelle,
+        'fichier': fichier,
+        'page': page,
+        'passages': passages,
+        'pdf_url': pdf_url,
+        'fichier_trouve': bool(chemin),
+    })
+
+
+@xframe_options_sameorigin
+@login_required
+def source_fichier_view(request):
+    """Sert le fichier source (PDF) — uniquement depuis les dossiers de sources autorisés."""
+    from django.http import FileResponse, Http404
+    from .services.source_links import trouver_fichier
+    chemin = trouver_fichier(request.GET.get('file', ''))
+    if not chemin:
+        raise Http404("Fichier source introuvable")
+    content_type = 'application/pdf' if chemin.suffix.lower() == '.pdf' else None
+    return FileResponse(open(chemin, 'rb'), content_type=content_type, filename=chemin.name)

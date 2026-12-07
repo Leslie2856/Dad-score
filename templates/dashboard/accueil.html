@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <h2>Bienvenue, {{ user.get_full_name|default:user.username }}</h2>
+        <p>DAD-SCORE — Système intelligent d'évaluation des marchés publics</p>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                <i class="fas fa-folder-open"></i>
+            </div>
+            <div class="stat-info">
+                <h3>Marchés en base</h3>
+                <p class="stat-number">{{ total_marches }}</p>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+                <i class="fas fa-shield-alt"></i>
+            </div>
+            <div class="stat-info">
+                <h3>Marchés analysés</h3>
+                <p class="stat-number">{{ marches_analyses }}</p>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+                <i class="fas fa-comments"></i>
+            </div>
+            <div class="stat-info">
+                <h3>Conversations</h3>
+                <p class="stat-number">{{ conversations }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-actions">
+        <div class="action-card">
+            <i class="fas fa-chart-pie"></i>
+            <h3>Tableau de bord</h3>
+            <p>Visualisez les résultats et statistiques des marchés analysés</p>
+            <a href="{% url 'dashboard:dashboard' %}" class="btn btn-secondary">
+                <i class="fas fa-chart-pie"></i> Voir le tableau de bord
+            </a>
+        </div>
+
+        <div class="action-card">
+            <i class="fas fa-shield-alt"></i>
+            <h3>Détection d'anomalies</h3>
+            <p>Importez un document pour une analyse de similarité et de conformité</p>
+            <a href="{% url 'dashboard:detection_anomalie' %}" class="btn btn-secondary">
+                <i class="fas fa-search"></i> Analyser un document
+            </a>
+        </div>
+
+        <div class="action-card">
+            <i class="fas fa-robot"></i>
+            <h3>Chat intelligent</h3>
+            <p>Posez des questions sur les marchés publics à notre assistant IA</p>
+            <a href="{% url 'dashboard:chat' %}" class="btn btn-secondary">
+                <i class="fas fa-comment"></i> Discuter
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

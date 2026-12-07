@@ -1,0 +1,501 @@
+/* ============================================================
+   DAD-SCORE — Redesign (accueil / dashboard / détection d'anomalies)
+   Toutes les classes sont préfixées "das-" pour ne jamais entrer
+   en conflit avec le style.css existant.
+   ============================================================ */
+
+:root {
+    --das-navy: #1B2A4A;
+    --das-navy-light: #2E4270;
+    --das-slate: #445069;
+    --das-paper: #F7F4EE;
+    --das-paper-dim: #EFEBE1;
+    --das-gold: #C89B3C;
+    --das-gold-dim: #E4CE97;
+    --das-red: #B23A2E;
+    --das-red-bg: #FBEBE9;
+    --das-amber: #C07C1E;
+    --das-amber-bg: #FCF1DE;
+    --das-green: #3F7859;
+    --das-green-bg: #E9F3EC;
+    --das-line: #DCD6C7;
+    --das-font-display: 'Fraunces', Georgia, serif;
+    --das-font-body: 'Inter', sans-serif;
+    --das-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.das-scope {
+    font-family: var(--das-font-body);
+    color: var(--das-navy);
+}
+
+.das-scope :focus-visible {
+    outline: 2px solid var(--das-gold);
+    outline-offset: 2px;
+}
+
+/* ============================================================
+   ACCUEIL — Hero + dossiers
+   ============================================================ */
+
+.das-hero {
+    background: var(--das-navy);
+    background-image:
+        radial-gradient(circle at 85% 20%, rgba(200,155,60,0.18), transparent 45%),
+        linear-gradient(155deg, var(--das-navy) 0%, #142038 100%);
+    border-radius: 18px;
+    padding: 48px 44px;
+    color: #F1EEE4;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 28px;
+}
+
+.das-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+        90deg, transparent, transparent 38px, rgba(255,255,255,0.025) 39px
+    );
+    pointer-events: none;
+}
+
+.das-hero-eyebrow {
+    font-family: var(--das-font-mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--das-gold-dim);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.das-hero-eyebrow::before {
+    content: "";
+    width: 22px;
+    height: 1px;
+    background: var(--das-gold-dim);
+}
+
+.das-hero h1 {
+    font-family: var(--das-font-display);
+    font-weight: 600;
+    font-size: clamp(28px, 3.4vw, 42px);
+    line-height: 1.15;
+    margin: 0 0 12px;
+    max-width: 20ch;
+}
+
+.das-hero p {
+    max-width: 52ch;
+    color: #C7CBDA;
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.das-hero-stats {
+    display: flex;
+    gap: 36px;
+    margin-top: 32px;
+    flex-wrap: wrap;
+}
+
+.das-hero-stat {
+    border-left: 2px solid var(--das-gold);
+    padding-left: 14px;
+}
+
+.das-hero-stat .num {
+    font-family: var(--das-font-display);
+    font-size: 30px;
+    font-weight: 600;
+    display: block;
+    line-height: 1;
+    color: #fff;
+}
+
+.das-hero-stat .lbl {
+    font-size: 12px;
+    color: #A7ADC0;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-top: 4px;
+    display: block;
+}
+
+.das-dossiers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+@media (max-width: 900px) {
+    .das-dossiers { grid-template-columns: 1fr; }
+    .das-hero { padding: 36px 26px; }
+}
+
+.das-dossier {
+    background: #fff;
+    border: 1px solid var(--das-line);
+    border-radius: 14px;
+    padding: 26px 24px 24px;
+    position: relative;
+    text-decoration: none;
+    color: var(--das-navy);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.das-dossier::before {
+    /* onglet façon chemise cartonnée */
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 24px;
+    width: 46px;
+    height: 10px;
+    background: var(--das-paper-dim);
+    border: 1px solid var(--das-line);
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+}
+
+.das-dossier:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -16px rgba(27,42,74,0.35);
+    border-color: var(--das-gold);
+}
+
+.das-dossier-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--das-paper);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: var(--das-navy);
+}
+
+.das-dossier h3 {
+    font-family: var(--das-font-display);
+    font-size: 18px;
+    margin: 0;
+}
+
+.das-dossier p {
+    font-size: 13.5px;
+    color: var(--das-slate);
+    line-height: 1.5;
+    margin: 0;
+    flex-grow: 1;
+}
+
+.das-dossier .das-go {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--das-gold);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.das-dossier .das-go i { transition: transform 0.18s ease; }
+.das-dossier:hover .das-go i { transform: translateX(3px); }
+
+/* ============================================================
+   SCORE GAUGE (élément signature — dashboard + détection)
+   ============================================================ */
+
+.das-gauge-wrap {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.das-gauge {
+    width: 128px;
+    height: 128px;
+    flex-shrink: 0;
+}
+
+.das-gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+
+.das-gauge-track { stroke: var(--das-paper-dim); stroke-width: 10; fill: none; }
+
+.das-gauge-value {
+    stroke-width: 10;
+    fill: none;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s ease;
+}
+
+.das-gauge-value.das-score-good { stroke: var(--das-green); }
+.das-gauge-value.das-score-mid { stroke: var(--das-amber); }
+.das-gauge-value.das-score-bad { stroke: var(--das-red); }
+
+.das-gauge-label {
+    font-family: var(--das-font-display);
+    font-size: 30px;
+    font-weight: 600;
+    fill: var(--das-navy);
+    transform: rotate(90deg);
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.das-gauge-caption {
+    font-family: var(--das-font-mono);
+    font-size: 11px;
+    fill: var(--das-slate);
+    transform: rotate(90deg);
+    text-anchor: middle;
+}
+
+.das-gauge-meta h4 {
+    font-family: var(--das-font-display);
+    font-size: 15px;
+    margin: 0 0 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.das-gauge-meta p {
+    font-size: 13px;
+    color: var(--das-slate);
+    margin: 0;
+}
+
+.das-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.das-pill.das-good { background: var(--das-green-bg); color: var(--das-green); }
+.das-pill.das-mid  { background: var(--das-amber-bg); color: var(--das-amber); }
+.das-pill.das-bad  { background: var(--das-red-bg); color: var(--das-red); }
+
+/* ============================================================
+   CARTES / SECTIONS communes
+   ============================================================ */
+
+.das-card {
+    background: #fff;
+    border: 1px solid var(--das-line);
+    border-radius: 14px;
+    padding: 24px 26px;
+}
+
+.das-card + .das-card { margin-top: 20px; }
+
+.das-card h3 {
+    font-family: var(--das-font-display);
+    font-size: 17px;
+    margin: 0 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--das-navy);
+}
+
+.das-card h3 i { color: var(--das-gold); }
+
+/* Ledger / tableau registre */
+.das-ledger { width: 100%; border-collapse: collapse; }
+.das-ledger th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--das-slate);
+    padding: 8px 12px;
+    border-bottom: 2px solid var(--das-navy);
+}
+.das-ledger td {
+    padding: 12px;
+    font-size: 13.5px;
+    border-bottom: 1px solid var(--das-line);
+}
+.das-ledger tr:hover td { background: var(--das-paper); }
+.das-ledger .das-ref { font-family: var(--das-font-mono); font-size: 12.5px; }
+.das-ledger .das-amount { font-family: var(--das-font-mono); }
+
+.das-btn-dl {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    background: var(--das-navy);
+    color: #fff !important;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.15s ease;
+}
+.das-btn-dl:hover { background: var(--das-gold); color: var(--das-navy) !important; }
+
+.das-empty {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--das-slate);
+}
+.das-empty i { font-size: 30px; color: var(--das-line); margin-bottom: 12px; display: block; }
+
+/* ============================================================
+   DÉTECTION D'ANOMALIES — dropzone + résultats pleine largeur
+   ============================================================ */
+
+.das-upload-panel {
+    background: #fff;
+    border: 2px dashed var(--das-line);
+    border-radius: 14px;
+    padding: 34px;
+    text-align: center;
+    max-width: 640px;
+    margin: 0 auto 32px;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.das-upload-panel.drag-over {
+    border-color: var(--das-gold);
+    background: var(--das-paper);
+}
+
+.das-upload-panel i.das-upload-icon {
+    font-size: 30px;
+    color: var(--das-navy);
+    margin-bottom: 10px;
+    display: block;
+}
+
+.das-upload-panel p { margin: 4px 0; }
+.das-upload-hint { font-size: 12.5px; color: var(--das-slate); }
+
+.das-btn-analyse {
+    margin-top: 16px;
+    background: var(--das-navy);
+    color: #fff;
+    border: none;
+    padding: 11px 26px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s ease;
+}
+.das-btn-analyse:hover { background: var(--das-gold); color: var(--das-navy); }
+
+/* Résultats : toujours pleine largeur, EN DESSOUS de l'upload */
+.das-results {
+    max-width: 980px;
+    margin: 0 auto;
+}
+
+.das-anomaly-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+
+.das-anomaly-item {
+    display: flex;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: 10px;
+    border-left: 4px solid var(--das-line);
+    background: var(--das-paper);
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.das-anomaly-item.das-gravite-elevee { border-left-color: var(--das-red); }
+.das-anomaly-item.das-gravite-moyenne { border-left-color: var(--das-amber); }
+.das-anomaly-item.das-gravite-faible { border-left-color: var(--das-green); }
+
+.das-anomaly-tag {
+    font-family: var(--das-font-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #fff;
+    border: 1px solid var(--das-line);
+    color: var(--das-slate);
+    height: fit-content;
+    white-space: nowrap;
+}
+
+.das-similaire-item {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--das-line);
+    font-size: 13.5px;
+}
+.das-similaire-item:last-child { border-bottom: none; }
+
+.das-similaire-score {
+    font-family: var(--das-font-mono);
+    font-weight: 700;
+    color: var(--das-gold);
+    min-width: 48px;
+}
+
+.das-source-tag {
+    font-size: 11px;
+    color: var(--das-slate);
+    display: block;
+    margin-top: 2px;
+}
+
+@media (max-width: 700px) {
+    .das-gauge-wrap { flex-direction: column; text-align: center; }
+    .das-card { padding: 18px; }
+}
+
+
+.das-md p { margin: 0 0 10px; line-height: 1.55; }
+.das-md ul, .das-md ol { margin: 8px 0; padding-left: 22px; }
+.das-md li { margin-bottom: 4px; }
+.das-md strong { color: var(--das-navy, #1B2A4A); font-weight: 700; }
+
+.das-md table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 13px;
+}
+.das-md th {
+    background: var(--das-navy, #1B2A4A);
+    color: #fff;
+    text-align: left;
+    padding: 8px 10px;
+}
+.das-md td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #E0E0E0;
+}
+.das-md tr:nth-child(even) td { background: #F7F7F7; }
+
+.das-md code {
+    background: #F0F0F0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+}

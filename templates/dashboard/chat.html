@@ -1,0 +1,395 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load dashboard_extras %}
+
+{% block extra_head %}
+<style>
+    /* Page de chat : pas de pied de page, la conversation occupe toute la hauteur
+       et la zone de saisie reste toujours visible en bas. */
+    .footer { display: none !important; }
+    .content { padding-bottom: 16px !important; }
+    .chat-layout {
+        display: flex;
+        gap: 20px;
+        height: calc(100vh - var(--header-height, 70px) - 48px);
+        min-height: 420px;
+    }
+    .chat-layout .chat-container { height: 100%; min-height: 0; }
+    .chat-layout .chat-messages { min-height: 0; }
+    .chat-layout .chat-input { flex-shrink: 0; }
+    .chat-sidebar {
+        width: 240px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        overflow-y: auto;
+    }
+    .chat-sidebar-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        background: #f8f7f4;
+        border: 1px solid #eee9df;
+        font-size: 0.85rem;
+        text-decoration: none;
+        color: var(--text-primary);
+    }
+    .chat-sidebar-item.active {
+        background: var(--primary);
+        color: #fff;
+        border-color: var(--primary);
+    }
+    .chat-sidebar-item .titre {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .chat-sidebar-item .btn-suppr {
+        background: none;
+        border: none;
+        color: inherit;
+        opacity: 0.6;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+    .chat-sidebar-item .btn-suppr:hover { opacity: 1; }
+    .chat-sidebar-new {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        justify-content: center;
+        padding: 10px;
+        border-radius: var(--radius-sm);
+        border: 1px dashed #dcd6c7;
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-size: 0.85rem;
+        margin-bottom: 4px;
+    }
+    .chat-container { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+    /* Réponses de l'assistant : plus de largeur pour les tableaux */
+    .message-ai { max-width: 96%; }
+    .message-ai .message-content { min-width: 0; flex: 1; }
+    .message-ai .message-text { background: #fff; border: 1px solid #ece7dc; }
+
+    /* Tableaux / listes / code générés en Markdown par le LLM */
+    .das-md h1, .das-md h2, .das-md h3, .das-md h4 { font-size: 1rem; margin: 14px 0 6px; line-height: 1.35; }
+    .das-md h1:first-child, .das-md h2:first-child, .das-md h3:first-child { margin-top: 2px; }
+    .das-md p { margin: 6px 0; }
+    .das-md .table-wrap {
+        position: relative;
+        overflow-x: auto;
+        max-height: 60vh;
+        margin: 10px 0;
+        border: 1px solid #e3ddcf;
+        border-radius: 8px;
+    }
+    .das-md table {
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 0.84rem;
+        min-width: 100%;
+    }
+    .das-md thead th {
+        position: sticky; top: 0; z-index: 1;
+        background: #f3f0e8;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .das-md th, .das-md td {
+        border-bottom: 1px solid #ece7dc;
+        border-right: 1px solid #f0ece3;
+        padding: 8px 10px;
+        text-align: left;
+        vertical-align: top;
+        min-width: 110px;
+        max-width: 340px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .das-md tbody tr:nth-child(even) td { background: #fbfaf7; }
+    .das-md tbody tr:hover td { background: #f6f3ea; }
+    .das-md .table-tools { display: flex; justify-content: flex-end; gap: 6px; margin-top: -4px; }
+    .das-md .table-tools button {
+        border: none; background: none; color: var(--text-secondary); font-size: 0.75rem; cursor: pointer; padding: 2px 4px;
+    }
+    .das-md .table-tools button:hover { color: var(--primary); }
+    .das-md sup a { text-decoration: none; font-weight: 600; color: var(--primary); padding: 0 1px; }
+    .das-md hr { border: none; border-top: 1px solid #ece7dc; margin: 14px 0 8px; }
+    .das-md hr + p { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin-bottom: 4px; }
+    .das-md hr ~ ul { font-size: 0.85rem; padding-left: 0; list-style: none; }
+    .das-md hr ~ ul li { margin: 3px 0; }
+    .das-md hr ~ ul a { color: var(--primary); text-decoration: none; }
+    .das-md hr ~ ul a:hover { text-decoration: underline; }
+    .das-md a[href*="/dashboard/source/"]::after { content: " \2197"; font-size: 0.75em; }
+    .das-md sup a[href*="/dashboard/source/"]::after { content: ""; }
+
+    /* Agrandissement d'un tableau */
+    .table-modal { position: fixed; inset: 0; background: rgba(20,20,20,.45); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .table-modal-box { background: #fff; border-radius: 12px; width: min(1400px, 100%); max-height: 90vh; overflow: auto; padding: 18px 20px; }
+    .table-modal-box .close { float: right; border: none; background: none; font-size: 1.2rem; cursor: pointer; }
+    .table-modal-box th, .table-modal-box td { max-width: none; }
+
+    /* Suggestions de questions */
+    .chat-suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+    .chat-suggestions button {
+        border: 1px solid #e3ddcf; background: #fff; border-radius: 999px; padding: 7px 14px;
+        font-size: 0.82rem; color: var(--text-primary); cursor: pointer;
+    }
+    .chat-suggestions button:hover { border-color: var(--primary); color: var(--primary); }
+    .das-md ul, .das-md ol { margin: 6px 0; padding-left: 22px; }
+    .das-md code {
+        background: #f0eeea;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-size: 0.85em;
+    }
+    .das-md pre {
+        background: #f0eeea;
+        padding: 10px;
+        border-radius: 6px;
+        overflow-x: auto;
+    }
+
+    /* Indicateur "en train de répondre" */
+    .typing-dots { display: inline-flex; gap: 4px; padding: 4px 0; }
+    .typing-dots span {
+        width: 6px; height: 6px; border-radius: 50%;
+        background: var(--text-secondary, #999);
+        animation: das-typing 1.2s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes das-typing {
+        0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+        30% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    @media (max-width: 768px) {
+        .chat-layout { flex-direction: column; height: auto; }
+        .chat-layout .chat-container { height: 75vh; }
+        .chat-sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="chat-layout">
+
+        <!-- Liste des conversations -->
+        <aside class="chat-sidebar">
+            <a href="{% url 'dashboard:chat' %}" class="chat-sidebar-new">
+                <i class="fas fa-plus"></i> Nouvelle conversation
+            </a>
+            {% for conv in conversations_list %}
+            <div class="chat-sidebar-item {% if conversation and conv.id == conversation.id %}active{% endif %}">
+                <a href="{% url 'dashboard:chat' %}?conversation_id={{ conv.id }}" class="titre" style="color:inherit; text-decoration:none; flex:1;">
+                    {{ conv.titre }}
+                </a>
+                <form method="POST" action="{% url 'dashboard:supprimer_conversation' conv.id %}"
+                      onsubmit="return confirm('Supprimer cette conversation ?');" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-suppr" title="Supprimer">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </form>
+            </div>
+            {% endfor %}
+        </aside>
+
+        <!-- Fenêtre de chat -->
+        <div class="chat-container">
+            <div class="chat-messages" id="chatMessages">
+                {% if chat_messages and chat_messages|length > 0 %}
+                    {% for message in chat_messages %}
+                    <div class="message-item message-{{ message.sender }}">
+                        <div class="message-avatar">
+                            {% if message.sender == 'user' %}
+                                <i class="fas fa-user"></i>
+                            {% else %}
+                                <i class="fas fa-robot"></i>
+                            {% endif %}
+                        </div>
+                        <div class="message-content">
+                            <div class="message-text das-md">{% if message.sender == 'ai' %}{{ message.message|sans_sources|markdownify }}{% else %}{{ message.message|markdownify }}{% endif %}</div>
+                            <div class="message-time">{{ message.timestamp|heure_message|default:"maintenant" }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <div class="chat-empty">
+                    <i class="fas fa-comment-dots"></i>
+                    <h3>Aucune conversation</h3>
+                    <p>Commencez à discuter avec notre assistant intelligent en posant une question</p>
+                    <div class="chat-suggestions">
+                        <button type="button">Que dit l'article 6 du décret 2024-1748 ?</button>
+                        <button type="button">Quel est le taux de la garantie de soumission ?</button>
+                        <button type="button">Liste les marchés attribués au CHR de Tenkodogo</button>
+                        <button type="button">Quels seuils pour une demande de prix ?</button>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="chat-input">
+                <form method="POST" action="{% url 'dashboard:chat' %}{% if conversation %}?conversation_id={{ conversation.id }}{% endif %}" class="chat-form">
+                    {% csrf_token %}
+                    <div class="input-wrapper">
+                        <input type="text" name="message" id="message"
+                               placeholder="Écrivez votre message..."
+                               autocomplete="off" required>
+                        <button type="submit" class="btn-send">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.querySelector('.chat-form');
+    const messageInput = document.getElementById('message');
+    const sendBtn = document.querySelector('.btn-send');
+
+    function scrollBottom() {
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Mise en forme des réponses : tableaux défilants + bouton « Agrandir »,
+    // liens vers les sources ouverts dans un nouvel onglet.
+    function enhance(root) {
+        root.querySelectorAll('.das-md table').forEach(function (table) {
+            if (table.parentElement.classList.contains('table-wrap')) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'table-wrap';
+            table.parentNode.insertBefore(wrap, table);
+            wrap.appendChild(table);
+            const tools = document.createElement('div');
+            tools.className = 'table-tools';
+            tools.innerHTML = '<button type="button" data-act="zoom"><i class="fas fa-expand"></i> Agrandir</button>' +
+                              '<button type="button" data-act="copy"><i class="far fa-copy"></i> Copier</button>';
+            wrap.after(tools);
+            tools.addEventListener('click', function (e) {
+                const btn = e.target.closest('button');
+                if (!btn) return;
+                if (btn.dataset.act === 'zoom') {
+                    const modal = document.createElement('div');
+                    modal.className = 'table-modal';
+                    modal.innerHTML = '<div class="table-modal-box das-md"><button class="close" aria-label="Fermer">&times;</button></div>';
+                    modal.firstChild.appendChild(table.cloneNode(true));
+                    modal.addEventListener('click', function (ev) {
+                        if (ev.target === modal || ev.target.classList.contains('close')) modal.remove();
+                    });
+                    document.body.appendChild(modal);
+                } else {
+                    const rows = Array.from(table.rows).map(function (r) {
+                        return Array.from(r.cells).map(function (c) { return c.innerText.trim(); }).join('\t');
+                    }).join('\n');
+                    navigator.clipboard && navigator.clipboard.writeText(rows);
+                    btn.innerHTML = '<i class="fas fa-check"></i> Copié';
+                    setTimeout(function () { btn.innerHTML = '<i class="far fa-copy"></i> Copier'; }, 1500);
+                }
+            });
+        });
+        root.querySelectorAll('.das-md a[href*="/dashboard/source/"]').forEach(function (a) {
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.title = 'Ouvrir la source';
+        });
+    }
+    enhance(document);
+    scrollBottom();
+
+    document.querySelectorAll('.chat-suggestions button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            messageInput.value = b.textContent;
+            chatForm.requestSubmit();
+        });
+    });
+
+    function getCookie(name) {
+        const match = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+        return match ? match.pop() : '';
+    }
+
+    function appendMessage(sender, html, typing) {
+        const el = document.createElement('div');
+        el.className = 'message-item message-' + sender + (typing ? ' message-typing' : '');
+        el.innerHTML =
+            '<div class="message-avatar"><i class="fas fa-' + (sender === 'user' ? 'user' : 'robot') + '"></i></div>' +
+            '<div class="message-content">' +
+                '<div class="message-text das-md">' + (typing ? '<span class="typing-dots"><span></span><span></span><span></span></span>' : html) + '</div>' +
+                '<div class="message-time">' + (typing ? '' : "À l'instant") + '</div>' +
+            '</div>';
+        chatMessages.appendChild(el);
+        enhance(el);
+        scrollBottom();
+        return el;
+    }
+
+    // Échappe le texte de l'utilisateur avant de l'insérer (pas de risque
+    // d'injection HTML depuis ce que la personne tape elle-même).
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    chatForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const message = messageInput.value.trim();
+        if (!message) return;
+
+        const empty = chatMessages.querySelector('.chat-empty');
+        if (empty) empty.remove();
+
+        appendMessage('user', escapeHtml(message), false);
+        messageInput.value = '';
+        messageInput.disabled = true;
+        sendBtn.disabled = true;
+        const typingBubble = appendMessage('ai', '', true);
+
+        fetch(chatForm.action, {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRFToken': getCookie('csrftoken'),
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: new URLSearchParams({ message: message }),
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                typingBubble.remove();
+                appendMessage('ai', data.message_html || "Je n'ai pas pu traiter votre demande.", false);
+            })
+            .catch(function () {
+                typingBubble.remove();
+                appendMessage('ai', "Erreur de connexion, veuillez réessayer.", false);
+            })
+            .finally(function () {
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                messageInput.focus();
+            });
+    });
+
+    messageInput.addEventListener('keypress', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            chatForm.requestSubmit();
+        }
+    });
+});
+</script>
+{% endblock %}

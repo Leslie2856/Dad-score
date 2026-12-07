@@ -1,0 +1,45 @@
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Fichiers Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Base de données locale
+*.sqlite3
+db.sqlite3
+
+# Fichiers de migration Django (si vous ne voulez pas les versionner)
+# */migrations/*.py
+# */migrations/*.pyc
+
+# Fichiers statiques collectés
+staticfiles/
+
+# Fichiers de logs
+*.log
+
+# Fichiers de configuration sensibles
+.env
+.env.*
+
+# IDE / éditeur
+.vscode/
+.idea/
+
+# Système
+.DS_Store
+Thumbs.db
+
+rag_store
+
+data/faiss_rag/documents.json
+data/faiss_rag/embeddings.npy
+data/faiss_rag/faiss.index
+# Modèle d embeddings local (copié depuis le détecteur de plagiat)
+data/models/
+data/faiss_rag/embeddings_backup.npy

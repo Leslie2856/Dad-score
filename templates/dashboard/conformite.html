@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div class="page-title">
+            <i class="fas fa-balance-scale"></i>
+            <h2>Conformité réglementaire</h2>
+        </div>
+        <p class="page-description">Vérifiez qu'un avis de marché respecte les textes réglementaires (arrêtés, décrets, circulaires ARCOP)</p>
+    </div>
+
+    <div class="upload-section-wrapper">
+        <div class="upload-card">
+            <form method="POST" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="upload-dropzone" id="pdfDropzone">
+                    <i class="fas fa-file-alt"></i>
+                    <p>Déposez l'avis de marché ici</p>
+                    <p class="upload-hint">PDF, DOCX ou TXT</p>
+                    <input type="file" name="fichier" id="fichier" accept=".pdf,.docx,.doc,.txt" required>
+                </div>
+                <button type="submit" class="btn-analyse" id="btnConformite">
+                    <i class="fas fa-balance-scale"></i> Vérifier la conformité
+                </button>
+            </form>
+        </div>
+    </div>
+
+    {% if tache and tache.statut == 'EN_COURS' %}
+    <div class="result-panel" id="tacheEnCours" data-tache-id="{{ tache.id }}">
+        <i class="fas fa-spinner fa-spin"></i>
+        Vérification de « {{ tache.nom_fichier }} » en cours — vous pouvez changer de page, le résultat s'affichera ici à votre retour.
+    </div>
+    <script>
+    (function poll() {
+        const el = document.getElementById('tacheEnCours');
+        if (!el) return;
+        fetch('/dashboard/tache/' + el.dataset.tacheId + '/statut/')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.statut !== 'EN_COURS') { location.reload(); }
+                else { setTimeout(poll, 3000); }
+            })
+            .catch(function () { setTimeout(poll, 5000); });
+    })();
+    </script>
+    {% elif tache and tache.statut == 'ERREUR' %}
+    <div class="result-panel" style="color: var(--danger);">
+        <i class="fas fa-exclamation-triangle"></i> {{ tache.erreur }}
+    </div>
+    {% endif %}
+
+    {% if resultat %}
+    <div class="resultats-wrapper">
+        <div class="result-summary-card">
+            <div class="result-summary-left">
+                <div class="result-marche-info">
+                    <h3>{{ nom_fichier }}</h3>
+                    <div class="result-tags">
+                        <span class="result-tag {% if resultat.verdict_global == 'conforme' %}tag-good{% else %}tag-bad{% endif %}">
+                            {% if resultat.verdict_global == 'conforme' %}CONFORME{% else %}NON CONFORME{% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if resultat.anomalies %}
+        <div class="result-panel">
+            <h4><i class="fas fa-exclamation-circle"></i> Non-conformités détectées</h4>
+            {% for a in resultat.anomalies %}
+            <div class="anomaly-item" style="border-left-color: #B23A2E;">
+                <div class="anomaly-text">
+                    <span class="anomaly-type">{{ a.critere }}</span>
+                    {{ a.explication }}
+                    <br><em style="font-size: 0.78rem; color: #8895A8;">Source :
+                    {% if a.source_url %}<a href="{{ a.source_url }}" target="_blank" rel="noopener" style="color: var(--primary);">{{ a.reference_reglementaire }} <i class="fas fa-external-link-alt" style="font-size:.7em;"></i></a>{% else %}{{ a.reference_reglementaire }}{% endif %}</em>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="result-panel">
+            <div class="no-anomalies">
+                <i class="fas fa-check-circle"></i> Aucune non-conformité détectée par rapport aux textes réglementaires disponibles.
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<script>
+const pdfDropzone = document.getElementById('pdfDropzone');
+const pdfInput = document.getElementById('fichier');
+pdfDropzone.addEventListener('dragover', (e) => { e.preventDefault(); pdfDropzone.classList.add('drag-over'); });
+pdfDropzone.addEventListener('dragleave', (e) => { e.preventDefault(); pdfDropzone.classList.remove('drag-over'); });
+pdfDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    pdfDropzone.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length) {
+        pdfInput.files = files;
+        pdfDropzone.querySelector('p').textContent = `Fichier sélectionné : ${files[0].name}`;
+    }
+});
+
+// Affiche un état de chargement dès le clic sur "Vérifier la conformité".
+// Comme le formulaire s'envoie de façon classique (rechargement complet
+// de la page, pas d'AJAX), ce curseur/spinner reste visible pendant
+// toute l'analyse côté serveur : le navigateur ne quitte visuellement la
+// page qu'une fois la réponse reçue. Le bouton est désactivé pour
+// empêcher un double-envoi si l'utilisateur clique plusieurs fois.
+const formConformite = document.querySelector('form');
+const btnConformite = document.getElementById('btnConformite');
+
+formConformite.addEventListener('submit', function () {
+    if (!pdfInput.files.length) {
+        return; // laisse le navigateur afficher l'erreur "champ requis"
+    }
+    btnConformite.disabled = true;
+    btnConformite.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Vérification en cours...';
+    document.body.style.cursor = 'progress';
+});
+</script>
+{% endblock %}

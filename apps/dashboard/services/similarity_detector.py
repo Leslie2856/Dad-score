@@ -1,0 +1,169 @@
+"""
+Détection d'anomalies par calcul (statistiques + collusion), indépendante du LLM.
+Le LLM sert seulement à rédiger un texte, pas à décider si c'est anormal.
+"""
+import logging
+import statistics
+from ..models import Marche, Soumission
+
+logger = logging.getLogger(__name__)
+
+SEUIL_ECART_PRIX = 0.35
+SEUIL_COLLUSION_ECART_TYPE = 0.03
+SEUIL_MIN_SOUMISSIONNAIRES_COLLUSION = 3
+
+
+def _montants_comparables(marche: Marche):
+    qs = Soumission.objects.filter(
+        est_attributaire=True,
+        lot__marche__entite=marche.entite,
+        lot__marche__type_procedure=marche.type_procedure,
+    ).exclude(lot__marche_id=marche.id)
+    return [s.montant_moyen for s in qs if s.montant_moyen]
+
+
+def _detect_anomalies_statistiques(marche: Marche) -> list:
+    anomalies = []
+    historique = _montants_comparables(marche)
+    if len(historique) < 3:
+        return anomalies
+
+    mediane = statistics.median(historique)
+    for lot in marche.lots.all():
+        for s in lot.soumissions.all():
+            m = s.montant_moyen
+            if not m or mediane == 0:
+                continue
+            ecart = (m - mediane) / mediane
+            if abs(ecart) >= SEUIL_ECART_PRIX:
+                sens = "supérieur" if ecart > 0 else "inférieur"
+                anomalies.append({
+                    'type': 'statistique',
+                    'gravite': 'elevee' if abs(ecart) >= 0.6 else 'moyenne',
+                    'description': (
+                        f"[{lot.nom_lot}] Montant de {s.nom} ({m:,.0f} FCFA) {sens} de "
+                        f"{abs(ecart)*100:.0f}% à la médiane des marchés comparables "
+                        f"({mediane:,.0f} FCFA, {len(historique)} marchés similaires en base)."
+                    ),
+                })
+    return anomalies
+
+
+def _detect_identifiants_partages(marche: Marche) -> list:
+    anomalies = []
+    for lot in marche.lots.all():
+        soumissions = list(lot.soumissions.all())
+        for champ in ['ifu', 'rccm', 'telephone', 'representant']:
+            valeurs = {}
+            for s in soumissions:
+                v = getattr(s, champ)
+                if v:
+                    valeurs.setdefault(v, []).append(s.nom)
+            for v, noms in valeurs.items():
+                if len(set(noms)) > 1:
+                    anomalies.append({
+                        'type': 'collusion', 'gravite': 'elevee',
+                        'description': (
+                            f"[{lot.nom_lot}] {', '.join(set(noms))} partagent le même "
+                            f"{champ} ({v}) — possible société-écran ou entente."
+                        ),
+                    })
+
+        for s in soumissions:
+            for champ in ['ifu', 'rccm', 'telephone']:
+                v = getattr(s, champ)
+                if not v:
+                    continue
+                autres = set(
+                    Soumission.objects.filter(**{champ: v})
+                    .exclude(lot__marche_id=marche.id).exclude(nom=s.nom)
+                    .values_list('nom', flat=True)
+                )
+                if autres:
+                    anomalies.append({
+                        'type': 'collusion', 'gravite': 'moyenne',
+                        'description': (
+                            f"{s.nom} partage son {champ} ({v}) avec {', '.join(autres)}, "
+                            f"vu(s) dans d'autres marchés en base."
+                        ),
+                    })
+    return anomalies
+
+
+def _detect_cover_bidding(marche: Marche) -> list:
+    anomalies = []
+    for lot in marche.lots.all():
+        montants = sorted(s.montant_moyen for s in lot.soumissions.all() if s.montant_moyen)
+        if len(montants) < SEUIL_MIN_SOUMISSIONNAIRES_COLLUSION:
+            continue
+        ratios = [montants[i+1]/montants[i] for i in range(len(montants)-1) if montants[i] > 0]
+        if len(ratios) < 2:
+            continue
+        ecart_type = statistics.pstdev(ratios)
+        if ecart_type <= SEUIL_COLLUSION_ECART_TYPE:
+            anomalies.append({
+                'type': 'collusion', 'gravite': 'moyenne',
+                'description': (
+                    f"[{lot.nom_lot}] Les {len(montants)} offres progressent avec un écart "
+                    f"quasi constant (variabilité {ecart_type*100:.1f}%) — schéma typique "
+                    f"d'offres de couverture concertées."
+                ),
+            })
+    return anomalies
+
+
+def _detect_rotation_attributaires(marche: Marche) -> list:
+    anomalies = []
+    total = Marche.objects.filter(entite=marche.entite).exclude(id=marche.id).count()
+    if total < 3:
+        return anomalies
+
+    attributaires = Soumission.objects.filter(
+        est_attributaire=True, lot__marche__entite=marche.entite
+    ).exclude(lot__marche_id=marche.id).values_list('nom', flat=True)
+
+    compte = {}
+    for nom in attributaires:
+        compte[nom] = compte.get(nom, 0) + 1
+
+    deja_signales = set()
+    for lot in marche.lots.all():
+        for s in lot.soumissions.filter(est_attributaire=True):
+            if s.nom in deja_signales:
+                continue  # même entreprise attributaire de plusieurs lots : une seule alerte
+            deja_signales.add(s.nom)
+            nb = compte.get(s.nom, 0)
+            taux = nb / total
+            if taux >= 0.5 and total >= 4:
+                anomalies.append({
+                    'type': 'collusion', 'gravite': 'moyenne',
+                    'description': (
+                        f"{s.nom} a déjà remporté {nb} des {total} marchés antérieurs de "
+                        f"{marche.entite} en base ({taux*100:.0f}%) — concentration à surveiller."
+                    ),
+                })
+    return anomalies
+
+
+def detect_similarity_anomalies(marche: Marche) -> dict:
+    anomalies = (
+        _detect_anomalies_statistiques(marche)
+        + _detect_identifiants_partages(marche)
+        + _detect_cover_bidding(marche)
+        + _detect_rotation_attributaires(marche)
+    )
+
+    penalites = {'faible': 5, 'moyenne': 15, 'elevee': 30}
+    score = max(0, 100 - sum(penalites.get(a['gravite'], 10) for a in anomalies))
+
+    return {
+        'score': score,
+        'anomalies': [a['description'] for a in anomalies],
+        'anomalies_detail': [{'description': a['description'], 'gravite': a['gravite'], 'type': a['type']} for a in anomalies],
+        'nb_anomalies': len(anomalies),
+        'resume': (
+            f"{len(anomalies)} anomalie(s) potentielle(s) détectée(s) par comparaison avec l'historique "
+            f"en base." if anomalies else
+            "Aucune anomalie de similarité, collusion ou concentration détectée par rapport à l'historique en base."
+        ),
+    }

@@ -1,0 +1,597 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block extra_head %}
+<style>
+    .dashboard-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 20px;
+        margin-bottom: 28px;
+    }
+    
+    .stat-card-dashboard {
+        background: var(--bg-white);
+        padding: 20px 24px;
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-sm);
+        transition: var(--transition);
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .stat-card-dashboard:hover {
+        box-shadow: var(--shadow-md);
+        transform: translateY(-2px);
+    }
+    
+    .stat-card-dashboard .stat-label {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+        font-weight: 600;
+    }
+    
+    .stat-card-dashboard .stat-number {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 4px 0;
+        font-family: 'Fraunces', Georgia, serif;
+    }
+    
+    .stat-card-dashboard .stat-change {
+        font-size: 0.75rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 10px;
+        border-radius: 50px;
+        font-weight: 600;
+    }
+    
+    .stat-change.up {
+        background: var(--success-light);
+        color: var(--success);
+    }
+    
+    .stat-change.down {
+        background: var(--danger-light);
+        color: var(--danger);
+    }
+    
+    .stat-change.neutral {
+        background: #f1f0ec;
+        color: var(--text-secondary);
+    }
+    
+    .stat-card-dashboard .stat-icon {
+        position: absolute;
+        right: 16px;
+        top: 16px;
+        font-size: 2rem;
+        opacity: 0.15;
+        color: var(--primary);
+    }
+    
+    .charts-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 24px;
+        margin-bottom: 28px;
+    }
+    
+    .chart-card {
+        background: var(--bg-white);
+        border-radius: var(--radius);
+        padding: 24px;
+        box-shadow: var(--shadow-sm);
+    }
+    
+    .chart-card h4 {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .chart-card h4 i {
+        color: var(--gold);
+    }
+    
+    .chart-wrapper {
+        position: relative;
+        height: 250px;
+    }
+    
+    .chart-wrapper-sm {
+        height: 200px;
+    }
+    
+    .chart-wrapper-circle {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 200px;
+    }
+    
+    .chart-wrapper-circle canvas {
+        max-width: 180px;
+        max-height: 180px;
+    }
+    
+    .score-distribution {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 12px;
+    }
+    
+    .score-bar-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.85rem;
+    }
+    
+    .score-bar-item .bar-label {
+        min-width: 50px;
+        color: var(--text-secondary);
+    }
+    
+    .score-bar-item .bar-track {
+        flex: 1;
+        height: 8px;
+        background: #f1f0ec;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    
+    .score-bar-item .bar-fill {
+        height: 100%;
+        border-radius: 4px;
+        transition: width 1s ease;
+    }
+    
+    .score-bar-item .bar-fill.good {
+        background: var(--success);
+    }
+    
+    .score-bar-item .bar-fill.medium {
+        background: var(--warning);
+    }
+    
+    .score-bar-item .bar-fill.bad {
+        background: var(--danger);
+    }
+    
+    .score-bar-item .bar-count {
+        min-width: 30px;
+        text-align: right;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    
+    .recent-analyses {
+        background: var(--bg-white);
+        border-radius: var(--radius);
+        padding: 24px;
+        box-shadow: var(--shadow-sm);
+        overflow-x: auto;
+    }
+    
+    .recent-analyses h4 {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .recent-analyses h4 i {
+        color: var(--gold);
+    }
+    
+    .recent-analyses table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+    }
+    
+    .recent-analyses th {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 2px solid var(--primary);
+        color: var(--text-secondary);
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 600;
+    }
+    
+    .recent-analyses td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #f0eeea;
+    }
+    
+    .recent-analyses tbody tr:hover {
+        background: #f8f7f4;
+    }
+    
+    .recent-analyses .score-mini {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 700;
+    }
+    
+    .recent-analyses .score-mini .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    
+    .dot.good {
+        background: var(--success);
+    }
+    
+    .dot.medium {
+        background: var(--warning);
+    }
+    
+    .dot.bad {
+        background: var(--danger);
+    }
+    
+    .empty-dashboard {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--text-secondary);
+    }
+    
+    .empty-dashboard i {
+        font-size: 4rem;
+        color: #e0dcd4;
+        margin-bottom: 16px;
+        display: block;
+    }
+    
+    .empty-dashboard h3 {
+        color: var(--text-primary);
+        font-size: 1.3rem;
+        margin-bottom: 8px;
+    }
+    
+    .btn-analyser-rapide {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 28px;
+        background: var(--gold);
+        color: var(--primary);
+        border: none;
+        border-radius: var(--radius-sm);
+        font-weight: 600;
+        text-decoration: none;
+        transition: var(--transition);
+        margin-top: 12px;
+    }
+    
+    .btn-analyser-rapide:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+        color: var(--primary);
+    }
+    
+    @media (max-width: 1024px) {
+        .dashboard-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        .charts-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    
+    @media (max-width: 640px) {
+        .dashboard-grid {
+            grid-template-columns: 1fr;
+        }
+        .score-distribution {
+            grid-template-columns: 1fr;
+        }
+        .recent-analyses {
+            padding: 16px;
+        }
+        .recent-analyses table {
+            font-size: 0.75rem;
+        }
+        .recent-analyses th,
+        .recent-analyses td {
+            padding: 8px 6px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <h2>Tableau de bord</h2>
+        <p>Vue d'ensemble des marchés publics analysés</p>
+    </div>
+
+    {% if marches_analyses_exist %}
+    
+    <!-- Statistiques principales -->
+    <div class="dashboard-grid">
+        <div class="stat-card-dashboard">
+            <span class="stat-label">Total marchés en base</span>
+            <div class="stat-number">{{ statistiques.total_marches }}</div>
+            <span class="stat-change neutral"><i class="fas fa-database"></i> En base</span>
+            <i class="fas fa-folder-open stat-icon"></i>
+        </div>
+        <div class="stat-card-dashboard">
+            <span class="stat-label">Marchés analysés</span>
+            <div class="stat-number">{{ statistiques.marches_analyses }}</div>
+            <span class="stat-change up"><i class="fas fa-arrow-up"></i> {{ statistiques.pourcentage_analyse|floatformat:0 }}% du total</span>
+            <i class="fas fa-chart-line stat-icon"></i>
+        </div>
+        <div class="stat-card-dashboard">
+            <span class="stat-label">Score moyen</span>
+            <div class="stat-number">{{ statistiques.score_moyen|floatformat:0 }}</div>
+            <span class="stat-change {% if statistiques.score_moyen >= 70 %}up{% elif statistiques.score_moyen >= 50 %}neutral{% else %}down{% endif %}">
+                / 100
+            </span>
+            <i class="fas fa-star stat-icon"></i>
+        </div>
+        <div class="stat-card-dashboard">
+            <span class="stat-label">Anomalies détectées</span>
+            <div class="stat-number">{{ statistiques.total_anomalies }}</div>
+            <span class="stat-change {% if statistiques.total_anomalies > 10 %}down{% else %}up{% endif %}">
+                <i class="fas fa-{% if statistiques.total_anomalies > 10 %}exclamation-triangle{% else %}check-circle{% endif %}"></i>
+                {% if statistiques.total_anomalies > 10 %}À surveiller{% else %}Bon niveau{% endif %}
+            </span>
+            <i class="fas fa-shield-alt stat-icon"></i>
+        </div>
+    </div>
+
+    <!-- Graphiques -->
+    <div class="charts-grid">
+        <!-- Évolution des scores -->
+        <div class="chart-card">
+            <h4><i class="fas fa-chart-area"></i> Évolution des scores</h4>
+            <div class="chart-wrapper">
+                <canvas id="scoreEvolutionChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Distribution des scores -->
+        <div class="chart-card">
+            <h4><i class="fas fa-chart-pie"></i> Distribution des scores</h4>
+            <div class="chart-wrapper chart-wrapper-circle">
+                <canvas id="scoreDistributionChart"></canvas>
+            </div>
+            <div class="score-distribution">
+                <div class="score-bar-item">
+                    <span class="bar-label">Bon (≥70)</span>
+                    <div class="bar-track">
+                        <div class="bar-fill good" style="width: {{ statistiques.pourcentage_bon|floatformat:0 }}%;"></div>
+                    </div>
+                    <span class="bar-count">{{ statistiques.nb_bon }}</span>
+                </div>
+                <div class="score-bar-item">
+                    <span class="bar-label">Moyen (40-69)</span>
+                    <div class="bar-track">
+                        <div class="bar-fill medium" style="width: {{ statistiques.pourcentage_moyen|floatformat:0 }}%;"></div>
+                    </div>
+                    <span class="bar-count">{{ statistiques.nb_moyen }}</span>
+                </div>
+                <div class="score-bar-item">
+                    <span class="bar-label">Faible (&lt;40)</span>
+                    <div class="bar-track">
+                        <div class="bar-fill bad" style="width: {{ statistiques.pourcentage_faible|floatformat:0 }}%;"></div>
+                    </div>
+                    <span class="bar-count">{{ statistiques.nb_faible }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dernières analyses -->
+    <div class="recent-analyses">
+        <h4><i class="fas fa-clock"></i> Dernières analyses</h4>
+        {% if dernieres_analyses %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Référence</th>
+                    <th>Entité</th>
+                    <th>Score</th>
+                    <th>Anomalies</th>
+                    <th>Date</th>
+                    <th>Export</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in dernieres_analyses %}
+                <tr>
+                    <td><strong>{{ item.reference|truncatechars:30 }}</strong></td>
+                    <td>{{ item.entite|truncatechars:25 }}</td>
+                    <td>
+                        <span class="score-mini">
+                            <span class="dot 
+                                {% if item.dernier_score_anomalie >= 70 %}good
+                                {% elif item.dernier_score_anomalie >= 40 %}medium
+                                {% else %}bad{% endif %}">
+                            </span>
+                            {{ item.dernier_score_anomalie|floatformat:0 }}/100
+                        </span>
+                    </td>
+                    <td>{{ item.dernieres_anomalies|length }}</td>
+                    <td>{{ item.derniere_analyse_date|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <div style="display: flex; gap: 4px;">
+                            <a href="{% url 'dashboard:export_excel' item.id %}" class="btn-icon" title="Excel" style="width: 28px; height: 28px; font-size: 0.8rem;">
+                                <i class="fas fa-file-excel"></i>
+                            </a>
+                            <a href="{% url 'dashboard:export_csv' item.id %}" class="btn-icon" title="CSV" style="width: 28px; height: 28px; font-size: 0.8rem; background: var(--primary); color: #fff;">
+                                <i class="fas fa-file-csv"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-dashboard" style="padding: 30px 20px;">
+            <i class="fas fa-inbox" style="font-size: 2.5rem;"></i>
+            <p>Aucune analyse récente</p>
+        </div>
+        {% endif %}
+    </div>
+
+    {% else %}
+    
+    <!-- État vide -->
+    <div class="empty-dashboard">
+        <i class="fas fa-chart-pie"></i>
+        <h3>Aucune donnée disponible</h3>
+        <p>Commencez par analyser un document pour voir apparaître les statistiques et graphiques.</p>
+        <a href="{% url 'dashboard:detection_anomalie' %}" class="btn-analyser-rapide">
+            <i class="fas fa-search"></i> Analyser un document
+        </a>
+    </div>
+    
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    {% if marches_analyses_exist %}
+    
+    // Graphique d'évolution des scores
+    var ctxEvolution = document.getElementById('scoreEvolutionChart').getContext('2d');
+    
+    var evolutionData = {
+        labels: {{ dates_labels|safe }},
+        datasets: [{
+            label: 'Score',
+            data: {{ scores_data|safe }},
+            borderColor: 'rgba(27, 42, 74, 0.8)',
+            backgroundColor: 'rgba(27, 42, 74, 0.1)',
+            fill: true,
+            tension: 0.4,
+            pointBackgroundColor: 'rgba(27, 42, 74, 1)',
+            pointBorderColor: '#fff',
+            pointBorderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 6
+        }]
+    };
+    
+    new Chart(ctxEvolution, {
+        type: 'line',
+        data: evolutionData,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return 'Score: ' + context.parsed.y + '/100';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    min: 0,
+                    max: 100,
+                    ticks: {
+                        stepSize: 20,
+                        callback: function(value) {
+                            return value + '/100';
+                        }
+                    },
+                    grid: {
+                        color: 'rgba(0,0,0,0.05)'
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        maxRotation: 45,
+                        font: {
+                            size: 10
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    // Graphique de distribution des scores (donut)
+    var ctxDistribution = document.getElementById('scoreDistributionChart').getContext('2d');
+    
+    new Chart(ctxDistribution, {
+        type: 'doughnut',
+        data: {
+            labels: ['Bon (≥70)', 'Moyen (40-69)', 'Faible (<40)'],
+            datasets: [{
+                data: [
+                    {{ statistiques.nb_bon }},
+                    {{ statistiques.nb_moyen }},
+                    {{ statistiques.nb_faible }}
+                ],
+                backgroundColor: [
+                    'rgba(63, 120, 89, 0.9)',
+                    'rgba(192, 124, 30, 0.9)',
+                    'rgba(178, 58, 46, 0.9)'
+                ],
+                borderColor: [
+                    'rgba(63, 120, 89, 1)',
+                    'rgba(192, 124, 30, 1)',
+                    'rgba(178, 58, 46, 1)'
+                ],
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 12,
+                        usePointStyle: true,
+                        font: {
+                            size: 11
+                        }
+                    }
+                }
+            },
+            cutout: '65%'
+        }
+    });
+    
+    {% endif %}
+});
+</script>
+{% endblock %}
