@@ -16,6 +16,14 @@ def _prechauffer():
         ("compatibilité des index", "apps.dashboard.services.e5_embeddings_service", "check_embeddings_compatibility"),
     ]
     import importlib
+    from django.conf import settings
+    from pathlib import Path
+    if not (Path(settings.BASE_DIR) / "data" / "faiss_rag" / "documents.json").exists():
+        logger.warning(
+            "Corpus des quotidiens absent (data/faiss_rag) : recherche dans les quotidiens "
+            "désactivée. Le reste de DAD-SCORE fonctionne normalement."
+        )
+        etapes = [e for e in etapes if e[0] not in ("corpus FAISS", "compatibilité des index")]
     for nom, module, fonction in etapes:
         try:
             getattr(importlib.import_module(module), fonction)()

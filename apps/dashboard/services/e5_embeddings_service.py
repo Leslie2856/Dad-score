@@ -22,6 +22,8 @@ def check_embeddings_compatibility():
     try:
         from .faiss_rag_service import EMBEDDINGS_PATH
         from .embedding_model import dimension
+        if not EMBEDDINGS_PATH.exists():
+            return None  # corpus absent : rien à vérifier (déjà signalé au démarrage)
         stored = np.load(EMBEDDINGS_PATH, mmap_mode="r")
         ok = stored.shape[1] == dimension()
         if not ok:
