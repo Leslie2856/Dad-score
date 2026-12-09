@@ -23,6 +23,18 @@
     .src-autres { margin:14px 0 8px; }
     .src-hidden { display:none; }
     mark { background:#ffe58a; padding:0 2px; border-radius:2px; }
+    .src-article { background:#fff; border:1px solid var(--line); border-left:4px solid var(--accent);
+                   border-radius:var(--radius); padding:22px 26px 24px; margin-bottom:16px; }
+    .src-article-lbl { display:flex; align-items:center; gap:8px; font-size:.8rem; font-weight:600; color:var(--accent); margin-bottom:8px; }
+    .src-article h3 { font-family:var(--font-title); font-size:1.5rem; font-weight:800; color:var(--ink); margin-bottom:12px; }
+    .src-article-texte { line-height:1.7; font-size:1rem; color:var(--text); max-width:95ch; }
+    .src-article-texte p { margin:0 0 10px; }
+    .src-article-texte p.pt { margin-top:18px; }
+    .src-article-texte p.pt strong { color:var(--ink); }
+    .src-article-texte p.sous { padding-left:28px; text-indent:-18px; }
+    .src-article-texte p.tiret { padding-left:46px; color:var(--text); }
+    .src-article-texte .num { font-weight:700; color:var(--accent); }
+    .src-ocr { font-size:.8rem; color:var(--faint); margin-top:14px; }
 </style>
 {% endblock %}
 
@@ -54,11 +66,20 @@
 
     {% with total=passages|length %}
     {% if total %}
+        {% if article_texte %}
+            <article class="src-article" id="passage-cible">
+                <span class="src-article-lbl"><i class="fas fa-crosshairs"></i> Article cité</span>
+                {% if article_titre %}<h3>{{ article_titre }}</h3>{% endif %}
+                <div class="src-article-texte">{{ article_texte }}</div>
+                <p class="src-ocr"><i class="fas fa-circle-info"></i> Texte issu de la numérisation du document officiel, corrigé automatiquement. En cas de doute, le texte publié au Journal officiel fait foi.</p>
+            </article>
+        {% else %}
         {% for p in passages %}{% if p.cible %}
             <div class="src-passage cible" id="passage-cible">
                 <span class="lbl"><i class="fas fa-crosshairs"></i> Passage utilisé{% if p.page %} — page {{ p.page }}{% endif %}</span>{{ p.texte }}
             </div>
         {% endif %}{% endfor %}
+        {% endif %}
 
         {% if total > 1 %}
         <div class="src-autres">

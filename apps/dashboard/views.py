@@ -1162,6 +1162,7 @@ def source_view(request):
     doc_id = request.GET.get('id', '')
 
     passages = []   # liste de dicts {texte, page, cible}
+    article_titre, article_texte = None, None
     titre = _label_fichier(fichier) if fichier else "Source"
     type_libelle = {'reglementation': 'Texte réglementaire', 'corpus': 'Quotidien des marchés publics',
                     'historique': 'Marché historique'}.get(kind, 'Source')
@@ -1174,10 +1175,22 @@ def source_view(request):
             lignes = sorted(
                 zip(data.get('ids') or [], data.get('documents') or [], data.get('metadatas') or []),
                 key=lambda t: _int_ou_none((t[2] or {}).get('chunk_id')) or 0)
+            from .services import texte_reglementaire as tr
+            titre = tr.joli_titre(fichier)
+            morceaux = {}
             for cid, txt, meta in lignes:
                 c = _int_ou_none((meta or {}).get('chunk_id'))
-                passages.append({'texte': txt, 'page': None,
-                                 'cible': (doc_id and cid == doc_id) or (chunk is not None and c == chunk)})
+                if c is not None:
+                    morceaux[c] = txt
+                cible = (doc_id and cid == doc_id) or (chunk is not None and c == chunk)
+                if cible and chunk is None:
+                    chunk = c
+                passages.append({'texte': tr.structurer(tr.nettoyer_texte(txt)), 'page': None, 'cible': cible})
+            if chunk is not None and chunk in morceaux:
+                complet = tr.structurer(tr.nettoyer_texte(tr.article_complet(morceaux, chunk)))
+                article_titre, article_texte = tr.separer_titre(complet)
+                from django.utils.safestring import mark_safe
+                article_texte = mark_safe(tr.en_html(article_texte))
 
         elif kind == 'corpus':
             from .services.faiss_rag_service import load_faiss_data
@@ -1216,6 +1229,8 @@ def source_view(request):
         'fichier': fichier,
         'page': page,
         'passages': passages,
+        'article_titre': article_titre,
+        'article_texte': article_texte,
         'pdf_url': pdf_url,
         'fichier_trouve': bool(chemin),
     })
