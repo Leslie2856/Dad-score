@@ -243,6 +243,38 @@ _LIBELLES_TYPES_ANOMALIES = {
 }
 
 
+# Catégories d'anomalies, reconnues d'après l'intitulé et la description.
+# L'ordre compte : la première catégorie qui correspond l'emporte.
+_CATEGORIES_ANOMALIES = [
+    ('Identifiants partagés (IFU, RCCM, téléphone)', ('identifiant', ' ifu', 'rccm', 'téléphone', 'telephone', 'société-écran', 'societe-ecran', 'même adresse', 'meme adresse', 'partagent', 'partage son')),
+    ('Offres de couverture', ('couverture', 'écart quasi constant', 'ecart quasi constant', 'offres progressent', 'complaisance')),
+    ('Rotation / concentration des attributaires', ('rotation', 'concentration', 'remporte', 'remporté', 'déjà remporté', 'attributaire récurrent', 'même attributaire', 'meme attributaire')),
+    ('Découpage des marchés', ('découpage', 'decoupage', 'fractionn', 'saucissonn', 'scindé', 'scinde')),
+    ('Soumissionnaire unique / peu de concurrence', ('seul soumissionnaire', 'offre unique', 'un seul', 'une seule offre', 'peu de concurren', 'faible concurrence', 'absence de concurrence')),
+    ('Entente / collusion', ('entente', 'collusion', 'concert')),
+    ('Montant atypique', ('médiane', 'mediane', 'atypique', 'anormalement', 'surévalu', 'sureval', 'sous-évalu', 'écart de prix', 'prix', 'montant')),
+    ('Garanties', ('garantie', 'caution')),
+    ('Délais', ('délai', 'delai', 'date limite', 'jours')),
+    ('Seuils et procédure', ('seuil', 'procédure', 'procedure', 'mode de passation', 'gré à gré', 'entente directe')),
+    ('Document incomplet', ('incomplet', 'tronqu', 'manquant', 'illisible', 'non renseign')),
+]
+
+
+def _categorie_anomalie(a):
+    if not isinstance(a, dict):
+        return 'Autres anomalies'
+    texte = ' ' + f"{a.get('titre') or ''} {a.get('description') or ''}".lower()
+    for nom, mots in _CATEGORIES_ANOMALIES:
+        if any(m in texte for m in mots):
+            return nom
+    t = str(a.get('type') or '').lower()
+    if t == 'collusion':
+        return 'Entente / collusion'
+    if t == 'statistique':
+        return 'Montant atypique'
+    return 'Autres anomalies'
+
+
 def _niveau_risque(score):
     if score is None:
         return ''
@@ -310,9 +342,9 @@ def dashboard_view(request):
         if anomalies:
             par_entite[m.entite or 'Entité non renseignée'] += len(anomalies)
         for a in anomalies:
-            t = str(a.get('type') or 'ia').lower() if isinstance(a, dict) else 'ia'
-            par_type[_LIBELLES_TYPES_ANOMALIES.get(t, 'Analyse IA')] += 1
+            par_type[_categorie_anomalie(a)] += 1
     top_entites = par_entite.most_common(6)
+    par_type = Counter(dict(par_type.most_common(9)))
     max_entite = top_entites[0][1] if top_entites else 1
     types_anomalies = par_type.most_common()
     max_type = types_anomalies[0][1] if types_anomalies else 1

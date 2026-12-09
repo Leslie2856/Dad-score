@@ -1674,3 +1674,4 @@ button, input, select, textarea { font: inherit; color: inherit; }
 html { scroll-behavior: smooth; }
 .dash-section { scroll-margin-top: 84px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.full-card { margin-bottom: 24px; }

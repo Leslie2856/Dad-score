@@ -115,35 +115,21 @@
 
     </div>
 
-    <div class="dash-grid dash-grid-even">
+    <div class="dash-grid">
         <section class="chart-card reveal">
-            <h4><i class="fas fa-chart-column"></i> Scores des dernières analyses</h4>
-            <p class="panel-sub">Les 15 dernières analyses : chaque barre est un marché, du plus ancien au plus récent.</p>
-            <div class="chart-wrapper"><canvas id="scoreChart" role="img" aria-label="Scores des dernières analyses"></canvas></div>
-        </section>
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-clone"></i> Marchés similaires</h4>
-            <p class="panel-sub">Pour chaque document analysé, DAD-SCORE retrouve les marchés passés qui lui ressemblent le plus.</p>
-            <dl class="sim-figures">
-                <div><dt>analyses avec recherche</dt><dd data-count="{{ similaires.analyses }}">{{ similaires.analyses }}</dd></div>
-                <div><dt>marchés similaires par analyse</dt><dd>{{ similaires.moyenne|floatformat:"-1" }}</dd></div>
-                <div><dt>ressemblance du plus proche</dt><dd>{{ similaires.meilleure }} %</dd></div>
-            </dl>
-            {% if similaires.plus_frequents %}
-            <p class="sim-sub">Marchés le plus souvent retrouvés comme similaires</p>
+            <h4><i class="fas fa-tags"></i> Anomalies relevées par nature</h4>
+            <p class="panel-sub">Nombre d'anomalies relevées sur les marchés analysés, selon leur nature.</p>
+            {% if types_anomalies %}
             <ul class="hbar-list">
-                {% for ref, n, w in similaires.plus_frequents %}
+                {% for t, n, w in types_anomalies %}
                 <li>
-                    <div class="hbar-head"><span title="{{ ref }}">{{ ref }}</span><strong>{{ n }} fois</strong></div>
-                    <div class="hbar-track"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
+                    <div class="hbar-head"><span>{{ t }}</span><strong>{{ n }}</strong></div>
+                    <div class="hbar-track green"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
                 </li>
                 {% endfor %}
             </ul>
-            {% else %}<p class="empty-note">Aucun marché similaire enregistré pour ces analyses.</p>{% endif %}
+            {% else %}<p class="empty-note">Aucune anomalie relevée.</p>{% endif %}
         </section>
-    </div>
-
-    <div class="dash-grid dash-grid-even">
         <section class="chart-card reveal">
             <h4><i class="fas fa-triangle-exclamation"></i> Gravité des anomalies</h4>
             <p class="panel-sub">{{ total_gravites }} anomalie{{ total_gravites|pluralize }} relevée{{ total_gravites|pluralize }} sur les marchés analysés.</p>
@@ -158,37 +144,15 @@
             </ul>
             {% else %}<p class="empty-note">Aucune anomalie pour ces filtres.</p>{% endif %}
         </section>
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-tags"></i> Types d'anomalies</h4>
-            <p class="panel-sub">Nature des anomalies relevées sur les marchés analysés.</p>
-            {% if types_anomalies %}
-            <ul class="hbar-list">
-                {% for t, n, w in types_anomalies %}
-                <li>
-                    <div class="hbar-head"><span>{{ t }}</span><strong>{{ n }}</strong></div>
-                    <div class="hbar-track green"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}<p class="empty-note">Aucune anomalie relevée.</p>{% endif %}
-        </section>
     </div>
 
-    <div class="dash-grid dash-grid-even">
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-building-columns"></i> Entités les plus signalées</h4>
-            <p class="panel-sub">Nombre d'anomalies relevées sur leurs marchés analysés.</p>
-            {% if top_entites %}
-            <ul class="hbar-list">
-                {% for e, n, w in top_entites %}
-                <li>
-                    <div class="hbar-head"><span title="{{ e }}">{{ e }}</span><strong>{{ n }}</strong></div>
-                    <div class="hbar-track"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}<p class="empty-note">Aucune entité signalée pour ces filtres.</p>{% endif %}
+        <section class="chart-card reveal full-card">
+            <h4><i class="fas fa-chart-column"></i> Scores des dernières analyses</h4>
+            <p class="panel-sub">Les 15 dernières analyses : chaque barre est un marché, du plus ancien au plus récent.</p>
+            <div class="chart-wrapper"><canvas id="scoreChart" role="img" aria-label="Scores des dernières analyses"></canvas></div>
         </section>
+
+    <div class="dash-grid dash-grid-even">
         <section class="chart-card reveal">
             <h4><i class="fas fa-trophy"></i> Attributaires les plus fréquents</h4>
             <p class="panel-sub">Nombre de marchés remportés, parmi les {{ nb_resultats }} marché{{ nb_resultats|pluralize }} analysé{{ nb_resultats|pluralize }} (pas toute la base).</p>
@@ -203,22 +167,6 @@
             </ul>
             {% else %}<p class="empty-note">Aucun attributaire identifié pour ces filtres.</p>{% endif %}
         </section>
-    </div>
-
-    <div class="dash-grid dash-grid-even">
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-list-check"></i> Score moyen par procédure</h4>
-            <p class="panel-sub">Score moyen des marchés analysés, procédure par procédure. Les plus risquées en premier.</p>
-            <ul class="score-rows">
-                {% for p, moy, n, niv in procedures %}
-                <li title="{{ p }} : score moyen {{ moy }}/100 sur {{ n }} marché{{ n|pluralize }}">
-                    <span class="score-row-label">{{ p }}<small>{{ n }} marché{{ n|pluralize }}</small></span>
-                    <span class="score-row-track"><span class="grow-w lvl-{{ niv }}" style="width: {{ moy }}%;"></span><i style="left: 40%"></i><i style="left: 70%"></i></span>
-                    <strong>{{ moy }}</strong>
-                </li>
-                {% endfor %}
-            </ul>
-        </section>
         <section class="chart-card reveal">
             <h4><i class="fas fa-people-group"></i> Concurrence et risque</h4>
             <p class="panel-sub">Chaque point est un marché : nombre de soumissionnaires et score. Peu de concurrents avec un score bas mérite une vérification.</p>
@@ -227,9 +175,6 @@
             {% else %}<p class="empty-note">Le nombre de soumissionnaires n'est pas renseigné pour ces marchés.</p>{% endif %}
         </section>
     </div>
-
-
-
 
     {% else %}
     <div class="empty-dashboard small">
