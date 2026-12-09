@@ -60,7 +60,6 @@
     <nav class="dash-jump" aria-label="Aller à une partie">
         <a href="#detection"><i class="fas fa-magnifying-glass-chart"></i> Détection d'anomalies</a>
         <a href="#conformite"><i class="fas fa-scale-balanced"></i> Conformité</a>
-        {% if nb_resultats %}<a href="#detail"><i class="fas fa-list"></i> Détail des marchés</a>{% endif %}
     </nav>
 
     <section class="chart-card reveal activity-card">
@@ -342,52 +341,6 @@
     </div>
     {% endif %}
 
-    {% if nb_resultats %}
-    <header class="dash-section" id="detail">
-        <span class="dash-section-icon"><i class="fas fa-list"></i></span>
-        <div>
-            <h3>Détail des marchés analysés</h3>
-            <p>Chaque marché passé à la détection d'anomalies, avec son score. Téléchargez le rapport en Excel ou en CSV.</p>
-        </div>
-    </header>
-    <section class="recent-analyses reveal">
-            <h4><i class="fas fa-list"></i> Marchés analysés <span class="count-pill">{{ nb_resultats }}</span></h4>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Référence</th>
-                        <th scope="col">Entité</th>
-                        <th scope="col">Score</th>
-                        <th scope="col">Anomalies</th>
-                        <th scope="col">Analysé le</th>
-                        <th scope="col"><span class="sr-only">Export</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in dernieres_analyses %}
-                    <tr>
-                        <td class="cell-ref" title="{{ item.reference }}">{{ item.reference|premiere_ref|default:"Sans référence"|truncatechars:44 }}{% with n=item.reference|autres_refs %}{% if n %} <span class="tag tag-neutral">+{{ n }}</span>{% endif %}{% endwith %}</td>
-                        <td class="cell-muted" title="{{ item.entite }}">{{ item.entite|default:"—"|truncatechars:48 }}</td>
-                        <td>
-                            {% if item.niveau == 'faible' %}<span class="tag tag-low">{{ item.dernier_score_anomalie|floatformat:0 }}</span>
-                            {% elif item.niveau == 'moyen' %}<span class="tag tag-mid">{{ item.dernier_score_anomalie|floatformat:0 }}</span>
-                            {% else %}<span class="tag tag-high">{{ item.dernier_score_anomalie|floatformat:0 }}</span>{% endif %}
-                        </td>
-                        <td>{{ item.dernieres_anomalies|length }}</td>
-                        <td class="cell-muted">{{ item.derniere_analyse_date|date:"d/m/Y" }}</td>
-                        <td>
-                            <div class="cell-actions">
-                                <a href="{% url 'dashboard:export_excel' item.id %}" class="btn-icon" title="Télécharger en Excel"><i class="fas fa-file-excel"></i></a>
-                                <a href="{% url 'dashboard:export_csv' item.id %}" class="btn-icon" title="Télécharger en CSV"><i class="fas fa-file-csv"></i></a>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% if nb_resultats > 25 %}<p class="panel-sub" style="margin: 14px 0 0;">Les 25 analyses les plus récentes sont affichées. Affinez les filtres pour en voir d'autres.</p>{% endif %}
-        </section>
-    {% endif %}
 
     {% else %}
     <div class="empty-dashboard">
