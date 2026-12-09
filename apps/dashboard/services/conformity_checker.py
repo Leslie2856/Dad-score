@@ -26,19 +26,29 @@ Examine notamment (uniquement si le contexte le permet avec un texte précis) :
 - Les délais (publication, dépôt, validité des offres)
 - Les mentions obligatoires de l'avis
 
+Méthode : raisonne d'abord dans le champ "analyse" (il ne sera jamais montré à l'utilisateur).
+Vérifie chaque point un par un. Ne place dans "anomalies" QUE les points dont tu es certain qu'ils
+contredisent un texte fourni. Si ton raisonnement conclut qu'un point est conforme, ou que les textes
+fournis ne permettent pas de trancher, ce point NE DOIT PAS figurer dans "anomalies".
+
+Pour chaque non-conformité retenue, "explication" est une constatation ferme de 1 à 3 phrases :
+ce que dit l'avis, ce qu'exige le texte (article), et l'écart. Jamais d'hésitation, de « semble »,
+de « vérifions », de réévaluation ni de raisonnement dans "explication".
+
 Réponds UNIQUEMENT en JSON valide, structuré exactement ainsi :
 {
+  "analyse": "<ton raisonnement, point par point (non affiché)>",
   "anomalies": [
     {
-      "critere": "<nom du point en infraction>",
-      "explication": "<justification précise, avec le calcul si pertinent>",
-      "reference_reglementaire": "<nom exact du texte source>"
+      "critere": "<nom court du point en infraction>",
+      "explication": "<constatation ferme, 1 à 3 phrases, avec le calcul si pertinent>",
+      "reference_reglementaire": "<nom exact du texte source, avec l'article>"
     }
   ],
-  "resume": "<synthèse courte, uniquement des anomalies réelles trouvées, ou 'Aucune non-conformité détectée' si la liste est vide>"
+  "resume": "<synthèse courte des seules non-conformités retenues, ou 'Aucune non-conformité détectée' si la liste est vide>"
 }
 
-Si aucune non-conformité réelle n'est trouvée, renvoie "anomalies": [] et le résumé "Aucune non-conformité détectée par rapport aux textes réglementaires disponibles."."""
+Si aucune non-conformité certaine n'est trouvée, renvoie "anomalies": [] et le résumé "Aucune non-conformité détectée par rapport aux textes réglementaires disponibles."."""
 
 REQUETES_CRITERES = [
     "montant garantie de soumission pourcentage taux du marché",
@@ -101,14 +111,54 @@ Vérifie la conformité de cet avis. Ne liste QUE les vraies non-conformités tr
     parsed['success'] = True
     parsed['reglementation_trouvee'] = True
 
-    anomalies = parsed.get('anomalies') or []
-    _lier_references(anomalies, hits)
-    parsed['anomalies'] = anomalies
-    parsed['verdict_global'] = 'conforme' if not anomalies else 'non_conforme'
-    if not parsed.get('resume'):
-        parsed['resume'] = "Aucune non-conformité détectée." if not anomalies else f"{len(anomalies)} non-conformité(s) détectée(s)."
+    parsed.pop('analyse', None)  # raisonnement interne du modèle, jamais affiché
+    _lier_references(parsed.get('anomalies') or [], hits)
+    return nettoyer_resultat(parsed)
 
-    return parsed
+
+# Formulations qui montrent que le modèle n'a PAS trouvé d'écart certain
+_MARQUEURS_NON_ANOMALIE = (
+    "pas d'anomalie", "pas de non-conformité", "pas de non conformité", "aucune non-conformité",
+    "aucune anomalie", "n'y a donc pas", "il n'y a pas", "ne peux pas", "ne permet pas de vérifier",
+    "ne permettent pas de", "ne précisent pas", "ne précise pas", "re-évaluation", "réévaluation",
+    "re-evaluation", "vérifions", "verifions", "semble adapt", "semble correct", "semble conforme",
+    "est conforme", "sont conformes", "procédure est correcte", "on peut supposer", "je ne peux",
+    "avec les extraits fournis", "pas d'écart",
+)
+_LONGUEUR_MAX_EXPLICATION = 900
+
+
+def _est_non_conformite_certaine(a) -> bool:
+    if not isinstance(a, dict) or not (a.get('critere') or a.get('explication')):
+        return False
+    texte = f"{a.get('critere') or ''} {a.get('explication') or ''}".lower().replace('’', "'")
+    if any(m in texte for m in _MARQUEURS_NON_ANOMALIE):
+        return False
+    if len(str(a.get('explication') or '')) > _LONGUEUR_MAX_EXPLICATION:
+        return False
+    return True
+
+
+def nettoyer_resultat(resultat: dict) -> dict:
+    """Ne garde que les non-conformités certaines et remet le résumé en cohérence.
+    S'applique aussi aux résultats déjà enregistrés."""
+    if not isinstance(resultat, dict):
+        return resultat
+    resultat = dict(resultat)
+    resultat.pop('analyse', None)
+    anomalies = [a for a in (resultat.get('anomalies') or []) if _est_non_conformite_certaine(a)]
+    resultat['anomalies'] = anomalies
+    resultat['verdict_global'] = 'conforme' if not anomalies else 'non_conforme'
+    resume = str(resultat.get('resume') or '')
+    dit_aucune = 'aucune non-conformité' in resume.lower() or 'aucune non conformité' in resume.lower()
+    if not anomalies:
+        if not resume or not dit_aucune:
+            resultat['resume'] = "Aucune non-conformité détectée par rapport aux textes réglementaires disponibles."
+    elif not resume or dit_aucune:
+        criteres = [str(a.get('critere')).strip() for a in anomalies if a.get('critere')]
+        resultat['resume'] = (f"{len(anomalies)} non-conformité{'s' if len(anomalies) > 1 else ''} détectée{'s' if len(anomalies) > 1 else ''}"
+                              + (" : " + " ; ".join(criteres) + "." if criteres else "."))
+    return resultat
 
 
 def _parse_json_response(raw: str) -> dict:

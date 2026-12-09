@@ -203,7 +203,7 @@ def historique_view(request):
                 t.niveau = _niveau_risque(t.score)
                 t.nb_points = len(res.get('anomalies_detail') or [])
             else:
-                t.nb_points = len(res.get('anomalies') or [])
+                t.nb_points = len(conformity_checker.nettoyer_resultat(res).get('anomalies') or [])
 
     params = request.GET.copy()
     params.pop('page', None)
@@ -457,7 +457,7 @@ def dashboard_view(request):
     cat_nc = Counter()
     textes_nc = Counter()
     for res in conf_taches:
-        anomalies = (res or {}).get('anomalies') or []
+        anomalies = conformity_checker.nettoyer_resultat(res or {}).get('anomalies') or []
         if not anomalies:
             nb_conf_ok += 1
         nb_nc += len(anomalies)
@@ -1071,7 +1071,7 @@ def conformite_view(request):
         context['tache'] = tache
         context['nom_fichier'] = tache.nom_fichier
         if tache.statut == 'TERMINE':
-            context['resultat'] = tache.resultat
+            context['resultat'] = conformity_checker.nettoyer_resultat(tache.resultat)
 
     return render(request, 'dashboard/conformite.html', context)
 
