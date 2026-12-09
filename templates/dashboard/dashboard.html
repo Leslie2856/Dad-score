@@ -86,9 +86,9 @@
     {% if nb_resultats %}
     <div class="dash-grid">
         <section class="chart-card">
-            <h4><i class="fas fa-chart-column"></i> Scores des dernières analyses</h4>
-            <p class="panel-sub">Chaque barre est un marché. Sous 40 : risque élevé ; de 40 à 69 : à vérifier.</p>
-            <div class="chart-wrapper"><canvas id="scoreChart" aria-label="Scores des dernières analyses"></canvas></div>
+            <h4><i class="fas fa-chart-line"></i> Évolution du score moyen</h4>
+            <p class="panel-sub">Score moyen des marchés analysés, par {% if evolution_unite == 'mois' %}mois{% else %}semaine{% endif %}. Plus la courbe descend, plus le risque augmente.</p>
+            <div class="chart-wrapper"><canvas id="evolutionChart" role="img" aria-label="Évolution du score moyen dans le temps"></canvas></div>
         </section>
 
         <section class="chart-card">
@@ -110,6 +110,73 @@
             </div>
             {% endif %}
 
+        </section>
+    </div>
+
+    <div class="dash-grid dash-grid-even">
+        <section class="chart-card">
+            <h4><i class="fas fa-chart-column"></i> Scores des dernières analyses</h4>
+            <p class="panel-sub">Chaque barre est un marché, du plus ancien au plus récent.</p>
+            <div class="chart-wrapper"><canvas id="scoreChart" role="img" aria-label="Scores des dernières analyses"></canvas></div>
+        </section>
+        <section class="chart-card">
+            <h4><i class="fas fa-chart-simple"></i> Répartition des scores</h4>
+            <p class="panel-sub">Nombre de marchés par tranche de 10 points.</p>
+            <div class="chart-wrapper"><canvas id="histoChart" role="img" aria-label="Nombre de marchés par tranche de score"></canvas></div>
+        </section>
+    </div>
+
+    <div class="dash-grid dash-grid-even">
+        <section class="chart-card">
+            <h4><i class="fas fa-triangle-exclamation"></i> Gravité des anomalies</h4>
+            <p class="panel-sub">{{ total_gravites }} anomalie{{ total_gravites|pluralize }} relevée{{ total_gravites|pluralize }} sur les marchés filtrés.</p>
+            {% if total_gravites %}
+            <ul class="hbar-list grav-list">
+                {% for cle, lib, n, w in gravites %}
+                <li title="{{ n }} anomalie{{ n|pluralize }} de gravité {{ lib|lower }}">
+                    <div class="hbar-head"><span><span class="dot {% if cle == 'elevee' %}bad{% elif cle == 'moyenne' %}medium{% else %}good{% endif %}"></span> {{ lib }}</span><strong>{{ n }}</strong></div>
+                    <div class="hbar-track grav-{{ cle }}"><span style="width: {{ w|stringformat:".1f" }}%;"></span></div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<p class="empty-note">Aucune anomalie pour ces filtres.</p>{% endif %}
+        </section>
+        <section class="chart-card">
+            <h4><i class="fas fa-list-check"></i> Score moyen par procédure</h4>
+            <p class="panel-sub">Les procédures les plus risquées en premier.</p>
+            <ul class="score-rows">
+                {% for p, moy, n, niv in procedures %}
+                <li title="{{ p }} : score moyen {{ moy }}/100 sur {{ n }} marché{{ n|pluralize }}">
+                    <span class="score-row-label">{{ p }}<small>{{ n }} marché{{ n|pluralize }}</small></span>
+                    <span class="score-row-track"><span class="lvl-{{ niv }}" style="width: {{ moy }}%;"></span><i style="left: 40%"></i><i style="left: 70%"></i></span>
+                    <strong>{{ moy }}</strong>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <div class="dash-grid dash-grid-even">
+        <section class="chart-card">
+            <h4><i class="fas fa-people-group"></i> Concurrence et risque</h4>
+            <p class="panel-sub">Chaque point est un marché : nombre de soumissionnaires et score. Peu de concurrents avec un score bas mérite une vérification.</p>
+            {% if nb_concurrence %}
+            <div class="chart-wrapper"><canvas id="concurrenceChart" role="img" aria-label="Nombre de soumissionnaires et score par marché"></canvas></div>
+            {% else %}<p class="empty-note">Le nombre de soumissionnaires n'est pas renseigné pour ces marchés.</p>{% endif %}
+        </section>
+        <section class="chart-card">
+            <h4><i class="fas fa-trophy"></i> Attributaires les plus fréquents</h4>
+            <p class="panel-sub">Nombre de marchés remportés parmi les marchés filtrés.</p>
+            {% if top_attributaires %}
+            <ul class="hbar-list">
+                {% for nom, n, w in top_attributaires %}
+                <li>
+                    <div class="hbar-head"><span title="{{ nom }}">{{ nom }}</span><strong>{{ n }}</strong></div>
+                    <div class="hbar-track"><span style="width: {{ w|stringformat:".0f" }}%;"></span></div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<p class="empty-note">Aucun attributaire identifié pour ces filtres.</p>{% endif %}
         </section>
     </div>
 
@@ -206,52 +273,124 @@
 {% if nb_resultats %}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Les filtres s'appliquent dès qu'une liste change
-    document.querySelectorAll('.filter-bar select').forEach(function (s) {
-        s.addEventListener('change', function () { s.form.submit(); });
-    });
-
-    var labels = {{ chart_labels|safe }};
-    var dates = {{ chart_dates|safe }};
-    var scores = {{ chart_scores|safe }};
-    var couleur = function (s) { return s >= 70 ? '#1E8A4C' : (s >= 40 ? '#B7791F' : '#C8332F'); };
-    var seuil = function (v, c) {
-        return { type: 'line', data: scores.map(function () { return v; }), borderColor: c, borderWidth: 1,
-                 borderDash: [5, 4], pointRadius: 0, pointHitRadius: 0, fill: false, order: 0 };
-    };
+    var VERT = '#1E8A4C', AMBRE = '#B7791F', ROUGE = '#C8332F', BLEU = '#1D3A7A';
+    var GRILLE = 'rgba(10,22,48,0.07)';
+    var couleur = function (s) { return s >= 70 ? VERT : (s >= 40 ? AMBRE : ROUGE); };
+    var nf = function (v) { return String(v).replace('.', ','); };
 
     Chart.defaults.font.family = "'Source Sans 3', 'Segoe UI', Arial, sans-serif";
     Chart.defaults.color = '#586174';
+    Chart.defaults.plugins.tooltip.backgroundColor = '#0A162C';
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius = 6;
+    Chart.defaults.plugins.tooltip.displayColors = false;
+    Chart.defaults.plugins.legend.display = false;
+    Chart.defaults.maintainAspectRatio = false;
 
-    new Chart(document.getElementById('scoreChart'), {
-        data: {
-            labels: labels,
-            datasets: [
-                { type: 'bar', label: 'Score', data: scores, backgroundColor: scores.map(couleur),
-                  borderRadius: 4, maxBarThickness: 34, order: 1 },
-                seuil(70, 'rgba(11,122,67,0.55)'),
-                seuil(40, 'rgba(194,30,43,0.55)')
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    filter: function (item) { return item.datasetIndex === 0; },
-                    callbacks: {
-                        title: function (items) { return labels[items[0].dataIndex]; },
-                        label: function (ctx) { return 'Score ' + ctx.parsed.y + '/100 · analysé le ' + dates[ctx.dataIndex]; }
-                    }
-                }
+    // Lignes de seuil 40 / 70 dessinées sous les données
+    var seuils = {
+        id: 'seuils',
+        beforeDatasetsDraw: function (chart, args, opts) {
+            if (!opts || !opts.lignes) return;
+            var y = chart.scales.y, ctx = chart.ctx, area = chart.chartArea;
+            ctx.save();
+            opts.lignes.forEach(function (l) {
+                var py = y.getPixelForValue(l.v);
+                ctx.strokeStyle = l.c; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+                ctx.beginPath(); ctx.moveTo(area.left, py); ctx.lineTo(area.right, py); ctx.stroke();
+                ctx.setLineDash([]); ctx.fillStyle = l.c; ctx.font = '600 11px "Source Sans 3", sans-serif';
+                ctx.textAlign = 'right'; ctx.fillText(l.t, area.right - 4, py - 5);
+            });
+            ctx.restore();
+        }
+    };
+    var lignesSeuil = [{ v: 70, c: 'rgba(30,138,76,0.8)', t: '70' }, { v: 40, c: 'rgba(200,51,47,0.8)', t: '40' }];
+    var axeScore = { min: 0, max: 100, ticks: { stepSize: 20 }, grid: { color: GRILLE }, border: { display: false } };
+
+    // 1. Évolution du score moyen
+    var evo = {{ chart_evolution|safe }};
+    if (evo.labels.length) {
+        new Chart(document.getElementById('evolutionChart'), {
+            type: 'line',
+            data: { labels: evo.labels, datasets: [{
+                data: evo.moyennes, borderColor: BLEU, borderWidth: 2, cubicInterpolationMode: 'monotone',
+                pointRadius: evo.labels.length > 20 ? 0 : 4, pointHoverRadius: 6,
+                pointBackgroundColor: evo.moyennes.map(couleur), pointBorderColor: '#fff', pointBorderWidth: 2,
+                fill: { target: 'origin', above: 'rgba(29,58,122,0.07)' }
+            }]},
+            options: {
+                interaction: { mode: 'index', intersect: false },
+                plugins: { seuils: { lignes: lignesSeuil }, tooltip: { callbacks: {
+                    label: function (c) { return 'Score moyen ' + nf(c.parsed.y) + '/100'; },
+                    afterLabel: function (c) { var n = evo.nombres[c.dataIndex]; return n + ' marché' + (n > 1 ? 's' : '') + ' analysé' + (n > 1 ? 's' : ''); }
+                }}},
+                scales: { y: axeScore, x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } } }
             },
+            plugins: [seuils]
+        });
+    }
+
+    // 2. Scores des dernières analyses
+    var labels = {{ chart_labels|safe }}, dates = {{ chart_dates|safe }}, scores = {{ chart_scores|safe }};
+    new Chart(document.getElementById('scoreChart'), {
+        type: 'bar',
+        data: { labels: labels, datasets: [{ data: scores, backgroundColor: scores.map(couleur),
+                borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'start', maxBarThickness: 30 }] },
+        options: {
+            plugins: { seuils: { lignes: lignesSeuil }, tooltip: { callbacks: {
+                title: function (items) { return labels[items[0].dataIndex]; },
+                label: function (c) { return 'Score ' + nf(c.parsed.y) + '/100'; },
+                afterLabel: function (c) { return 'Analysé le ' + dates[c.dataIndex]; }
+            }}},
+            scales: { y: axeScore, x: { grid: { display: false }, ticks: { display: false } } }
+        },
+        plugins: [seuils]
+    });
+
+    // 3. Répartition des scores (histogramme)
+    var tranches = {{ chart_tranches|safe }};
+    var libTranches = tranches.map(function (_, i) { return (i * 10) + '–' + (i === 9 ? 100 : i * 10 + 9); });
+    new Chart(document.getElementById('histoChart'), {
+        type: 'bar',
+        data: { labels: libTranches, datasets: [{ data: tranches,
+                backgroundColor: tranches.map(function (_, i) { return couleur(i * 10); }),
+                borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'start', categoryPercentage: 0.92, barPercentage: 0.95 }] },
+        options: {
+            plugins: { tooltip: { callbacks: {
+                title: function (items) { return 'Score de ' + libTranches[items[0].dataIndex]; },
+                label: function (c) { var n = c.parsed.y; return n + ' marché' + (n > 1 ? 's' : ''); }
+            }}},
             scales: {
-                y: { min: 0, max: 100, ticks: { stepSize: 20 }, grid: { color: 'rgba(15,46,36,0.06)' } },
-                x: { grid: { display: false }, ticks: { display: labels.length <= 8, maxRotation: 0, autoSkip: true } }
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: GRILLE }, border: { display: false } },
+                x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: false, font: { size: 11 } } }
             }
         }
     });
+
+    // 4. Concurrence et risque (nuage de points)
+    var conc = {{ chart_concurrence|safe }};
+    var canvasConc = document.getElementById('concurrenceChart');
+    if (canvasConc && conc.length) {
+        var maxX = Math.max.apply(null, conc.map(function (p) { return p.x; }));
+        new Chart(canvasConc, {
+            type: 'scatter',
+            data: { datasets: [{ data: conc, pointRadius: 6, pointHoverRadius: 8,
+                    pointBackgroundColor: conc.map(function (p) { return couleur(p.y); }),
+                    pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+            options: {
+                plugins: { seuils: { lignes: lignesSeuil }, tooltip: { callbacks: {
+                    title: function (items) { return items[0].raw.ref; },
+                    label: function (c) { return c.raw.x + ' soumissionnaire' + (c.raw.x > 1 ? 's' : '') + ' · score ' + nf(c.raw.y) + '/100'; }
+                }}},
+                scales: {
+                    y: Object.assign({}, axeScore, { title: { display: true, text: 'Score' } }),
+                    x: { min: 0, suggestedMax: maxX + 1, ticks: { precision: 0 }, grid: { color: GRILLE },
+                         title: { display: true, text: 'Nombre de soumissionnaires' } }
+                }
+            },
+            plugins: [seuils]
+        });
+    }
 });
 </script>
 {% endif %}

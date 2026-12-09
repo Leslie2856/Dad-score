@@ -1550,3 +1550,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (max-width: 640px) {
     .filter-bar, .filter-bar-hist { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tableau de bord : graphiques supplémentaires */
+.grav-list .hbar-head .dot { margin-right: 6px; vertical-align: 1px; }
+.hbar-track.grav-elevee > span { background: var(--red); }
+.hbar-track.grav-moyenne > span { background: var(--laterite); }
+.hbar-track.grav-faible > span { background: var(--green); }
+
+.score-rows { list-style: none; display: grid; gap: 14px; }
+.score-rows li { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 2.2rem; gap: 12px; align-items: center; }
+.score-row-label { font-size: 0.93rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-row-label small { display: block; color: var(--faint); font-size: 0.8rem; }
+.score-row-track { position: relative; height: 10px; background: var(--paper); border-radius: 5px; }
+.score-row-track > span { display: block; height: 100%; border-radius: 5px; }
+.score-row-track > i { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1px dashed var(--line-strong); }
+.score-row-track .lvl-faible { background: var(--green); }
+.score-row-track .lvl-moyen { background: var(--laterite); }
+.score-row-track .lvl-eleve { background: var(--red); }
+.score-rows strong { font-family: var(--font-title); text-align: right; font-variant-numeric: tabular-nums; }
+.dash-grid-even .chart-wrapper { height: 250px; }

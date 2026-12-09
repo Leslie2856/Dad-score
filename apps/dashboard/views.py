@@ -319,6 +319,77 @@ def dashboard_view(request):
     for m in liste[:25]:
         m.niveau = _niveau_risque(m.dernier_score_anomalie)
 
+    # --- Graphiques supplémentaires (tous suivent les filtres) ---
+    from .models import Soumission
+
+    # Gravité des anomalies
+    par_gravite = Counter()
+    for m in liste:
+        for a in (m.dernieres_anomalies or []):
+            g = str(a.get('gravite') or 'moyenne').lower().replace('é', 'e') if isinstance(a, dict) else 'moyenne'
+            par_gravite[g if g in ('elevee', 'moyenne', 'faible') else 'moyenne'] += 1
+    max_grav = max(par_gravite.values()) if par_gravite else 1
+    gravites = [
+        (cle, lib, par_gravite.get(cle, 0), par_gravite.get(cle, 0) / max_grav * 100)
+        for cle, lib in (('elevee', 'Élevée'), ('moyenne', 'Moyenne'), ('faible', 'Faible'))
+    ]
+
+    # Répartition des scores par tranche de 10 points
+    tranches = [0] * 10
+    for sc in scores:
+        tranches[min(int(sc // 10), 9)] += 1
+
+    # Évolution du score moyen dans le temps (par semaine, ou par mois si la période est longue)
+    dates_ok = [m for m in liste if m.derniere_analyse_date]
+    evolution = {'labels': [], 'moyennes': [], 'nombres': []}
+    if dates_ok:
+        dmin = min(timezone.localtime(m.derniere_analyse_date).date() for m in dates_ok)
+        dmax = max(timezone.localtime(m.derniere_analyse_date).date() for m in dates_ok)
+        par_mois = (dmax - dmin).days > 120
+        groupes = {}
+        for m in dates_ok:
+            d = timezone.localtime(m.derniere_analyse_date).date()
+            cle = (d.year, d.month) if par_mois else (d - timedelta(days=d.weekday()))
+            groupes.setdefault(cle, []).append(m.dernier_score_anomalie)
+        mois_fr = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+        for cle in sorted(groupes):
+            vals = groupes[cle]
+            evolution['labels'].append(f"{mois_fr[cle[1] - 1]} {cle[0]}" if par_mois else f"sem. du {cle.strftime('%d/%m')}")
+            evolution['moyennes'].append(round(sum(vals) / len(vals), 1))
+            evolution['nombres'].append(len(vals))
+        evolution['unite'] = 'mois' if par_mois else 'semaine'
+
+    # Score moyen par procédure
+    par_proc = {}
+    for m in liste:
+        par_proc.setdefault(m.type_procedure or 'Non renseignée', []).append(m.dernier_score_anomalie)
+    procedures = sorted(
+        ((p, round(sum(v) / len(v)), len(v)) for p, v in par_proc.items()),
+        key=lambda x: x[1],
+    )[:8]
+    procedures = [(p, moy, n, _niveau_risque(moy)) for p, moy, n in procedures]
+
+    # Concurrence : nombre de soumissionnaires et score
+    ids = [m.id for m in liste]
+    nb_soum = dict(
+        Soumission.objects.filter(lot__marche_id__in=ids)
+        .values('lot__marche_id').annotate(n=Count('nom', distinct=True)).values_list('lot__marche_id', 'n')
+    )
+    concurrence = []
+    for m in liste:
+        n = m.nombre_plis or nb_soum.get(m.id)
+        if n:
+            concurrence.append({'x': n, 'y': round(float(m.dernier_score_anomalie), 1),
+                                'ref': (m.reference or 'Sans référence').split(',')[0][:40]})
+
+    # Attributaires les plus fréquents
+    attrib = Counter()
+    for nom, mid in Soumission.objects.filter(lot__marche_id__in=ids, est_attributaire=True).values_list('nom', 'lot__marche_id').distinct():
+        attrib[nom.strip().upper()] += 1
+    top_attrib = attrib.most_common(7)
+    max_attrib = top_attrib[0][1] if top_attrib else 1
+
+
     context = {
         'page_title': 'Tableau de bord',
         'active_page': 'dashboard',
@@ -348,6 +419,15 @@ def dashboard_view(request):
         'chart_labels': json.dumps(chart_labels, ensure_ascii=False),
         'chart_dates': json.dumps(chart_dates),
         'chart_scores': json.dumps(chart_scores),
+        'gravites': gravites,
+        'total_gravites': sum(par_gravite.values()),
+        'procedures': procedures,
+        'top_attributaires': [(a, n, n / max_attrib * 100) for a, n in top_attrib],
+        'chart_tranches': json.dumps(tranches),
+        'chart_evolution': json.dumps(evolution, ensure_ascii=False),
+        'chart_concurrence': json.dumps(concurrence, ensure_ascii=False),
+        'nb_concurrence': len(concurrence),
+        'evolution_unite': evolution.get('unite', 'semaine'),
     }
     return render(request, 'dashboard/dashboard.html', context)
 
