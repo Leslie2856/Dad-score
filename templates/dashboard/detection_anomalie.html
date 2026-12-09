@@ -40,6 +40,7 @@
     .das-gravite-chip.moyenne::before { background: var(--laterite); }
     .das-gravite-chip.faible::before { background: var(--green); }
     .das-gravite-chip.actif { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .das-gravite-chip.tout::before { display: none; }
     .das-gravite-hint { color: var(--faint); font-size: 0.84rem; align-self: center; }
 
     .das-anomaly-list {
@@ -210,10 +211,11 @@
             <h4 id="titre-anomalies"><i class="fas fa-triangle-exclamation"></i> Anomalies relevées <span class="count-pill">{{ resultat.anomalies_detail|length }}</span></h4>
             {% if resultat.anomalies_detail %}
                 <div class="das-gravite-resume">
+                    <button type="button" class="das-gravite-chip tout actif" data-g="">Toutes ({{ resultat.anomalies_detail|length }})</button>
                     {% if resultat.nb_par_gravite.elevee %}<button type="button" class="das-gravite-chip elevee" data-g="elevee">{{ resultat.nb_par_gravite.elevee }} gravité élevée</button>{% endif %}
                     {% if resultat.nb_par_gravite.moyenne %}<button type="button" class="das-gravite-chip moyenne" data-g="moyenne">{{ resultat.nb_par_gravite.moyenne }} gravité moyenne</button>{% endif %}
                     {% if resultat.nb_par_gravite.faible %}<button type="button" class="das-gravite-chip faible" data-g="faible">{{ resultat.nb_par_gravite.faible }} gravité faible</button>{% endif %}
-                    <span class="das-gravite-hint">Cliquez pour filtrer</span>
+                    <span class="das-gravite-hint">Cliquez sur une gravité pour filtrer, sur « Toutes » pour tout revoir</span>
                 </div>
                 <ul class="das-anomaly-list" id="anomalyList">
                 {% for a in resultat.anomalies_detail %}
@@ -313,13 +315,16 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     document.querySelectorAll('.das-gravite-chip').forEach(function (chip) {
         chip.addEventListener('click', function () {
-            const actif = !chip.classList.contains('actif');
-            document.querySelectorAll('.das-gravite-chip').forEach(function (c) { c.classList.remove('actif'); });
+            // Un clic sur la gravité déjà choisie, ou sur « Toutes », réaffiche tout
+            const g = (chip.classList.contains('actif') || !chip.dataset.g) ? '' : chip.dataset.g;
+            document.querySelectorAll('.das-gravite-chip').forEach(function (c) {
+                c.classList.toggle('actif', c.dataset.g === g);
+                c.setAttribute('aria-pressed', c.dataset.g === g ? 'true' : 'false');
+            });
             if (plus) plus.click();
             liste.querySelectorAll('.das-anomaly-item').forEach(function (li) {
-                li.hidden = actif && li.dataset.g !== chip.dataset.g;
+                li.hidden = g !== '' && li.dataset.g !== g;
             });
-            if (actif) chip.classList.add('actif');
         });
     });
 

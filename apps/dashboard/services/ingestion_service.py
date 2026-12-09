@@ -7,6 +7,32 @@ from django.db import transaction
 from ..models import Marche, Lot, Soumission
 from .vector_store import index_documents, HISTORIQUE_COLLECTION
 
+
+def _nettoyer_telephone(valeur):
+    """Numéros du Burkina : 8 chiffres. Dans les tableaux PDF, la fin d'une cellule voisine
+    (RCCM, IFU) se colle parfois devant le numéro : on garde les 8 derniers chiffres."""
+    if not valeur:
+        return None
+    import re
+    numeros = []
+    for morceau in re.split(r"[/;,]|\bet\b", str(valeur)):
+        chiffres = re.sub(r"\D", "", morceau)
+        if chiffres.startswith("00226"):
+            chiffres = chiffres[5:]
+        elif chiffres.startswith("226") and len(chiffres) == 11:
+            chiffres = chiffres[3:]
+        if len(chiffres) >= 8:
+            numeros.append(chiffres[-8:])
+    return " / ".join(dict.fromkeys(numeros)) or None
+
+
+def _nettoyer_ifu(valeur):
+    if not valeur:
+        return None
+    import re
+    v = re.sub(r"[\s.\-]", "", str(valeur)).upper()
+    return v or None
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,6 +77,12 @@ def ingest_marche(data: dict, user=None, document_source: str = "") -> dict:
 
     existing = Marche.objects.filter(reference=reference, entite=entite).first()
     if existing:
+        # Marché déjà connu : on remet au propre les identifiants enregistrés avant le nettoyage
+        for s in Soumission.objects.filter(lot__marche=existing):
+            tel, ifu = _nettoyer_telephone(s.telephone), _nettoyer_ifu(s.ifu)
+            if tel != s.telephone or ifu != s.ifu:
+                s.telephone, s.ifu = tel, ifu
+                s.save(update_fields=['telephone', 'ifu'])
         return {'marche': existing, 'created': False}
 
     with transaction.atomic():
@@ -77,9 +109,9 @@ def ingest_marche(data: dict, user=None, document_source: str = "") -> dict:
                 Soumission.objects.create(
                     lot=lot,
                     nom=(s.get('nom') or '').strip(),
-                    ifu=s.get('ifu'),
+                    ifu=_nettoyer_ifu(s.get('ifu')),
                     rccm=s.get('rccm'),
-                    telephone=s.get('telephone'),
+                    telephone=_nettoyer_telephone(s.get('telephone')),
                     representant=s.get('representant'),
                     rang=s.get('rang'),
                     est_attributaire=bool(s.get('est_attributaire')),

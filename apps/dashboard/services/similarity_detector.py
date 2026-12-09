@@ -13,12 +13,30 @@ SEUIL_COLLUSION_ECART_TYPE = 0.03
 SEUIL_MIN_SOUMISSIONNAIRES_COLLUSION = 3
 
 
+def _famille_procedure(p: str) -> str:
+    """Regroupe les libellés d'une même procédure : « Demande de prix »,
+    « Demande de prix à commandes », « Avis de demande de prix (Rectificatif) »…"""
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(p or '')).encode('ascii', 'ignore').decode().lower()
+    for famille in ('manifestation', 'cotation', 'demande de prix', 'appel d\'offres restreint',
+                    'appel d\'offres', 'demande de propositions', 'entente directe', 'gre a gre'):
+        if famille in t:
+            return famille
+    return t.strip()
+
+
 def _montants_comparables(marche: Marche):
-    qs = Soumission.objects.filter(
+    """Montants des attributaires des marchés passés de la même entité, de préférence avec
+    la même famille de procédure ; à défaut, tous les marchés de l'entité."""
+    qs = list(Soumission.objects.filter(
         est_attributaire=True,
-        lot__marche__entite=marche.entite,
-        lot__marche__type_procedure=marche.type_procedure,
-    ).exclude(lot__marche_id=marche.id)
+        lot__marche__entite__iexact=marche.entite,
+    ).exclude(lot__marche_id=marche.id).select_related('lot__marche'))
+    famille = _famille_procedure(marche.type_procedure)
+    meme_famille = [s.montant_moyen for s in qs
+                    if s.montant_moyen and _famille_procedure(s.lot.marche.type_procedure) == famille]
+    if len(meme_famille) >= 3:
+        return meme_famille
     return [s.montant_moyen for s in qs if s.montant_moyen]
 
 
@@ -30,7 +48,10 @@ def _detect_anomalies_statistiques(marche: Marche) -> list:
 
     mediane = statistics.median(historique)
     for lot in marche.lots.all():
-        for s in lot.soumissions.all():
+        soumissions = list(lot.soumissions.all())
+        # On compare le prix retenu (celui que l'administration paiera) ; à défaut, toutes les offres
+        retenues = [s for s in soumissions if s.est_attributaire] or soumissions
+        for s in retenues:
             m = s.montant_moyen
             if not m or mediane == 0:
                 continue
@@ -49,44 +70,59 @@ def _detect_anomalies_statistiques(marche: Marche) -> list:
     return anomalies
 
 
+def _valeurs_identifiant(s, champ) -> list:
+    """Valeurs comparables d'un identifiant : numéros de téléphone ramenés à 8 chiffres
+    (un même champ peut en contenir plusieurs), IFU sans espaces ni points."""
+    from .ingestion_service import _nettoyer_telephone, _nettoyer_ifu
+    v = getattr(s, champ)
+    if not v:
+        return []
+    if champ == 'telephone':
+        t = _nettoyer_telephone(v)
+        return t.split(' / ') if t else []
+    if champ == 'ifu':
+        t = _nettoyer_ifu(v)
+        return [t] if t else []
+    return [str(v).strip()]
+
+
 def _detect_identifiants_partages(marche: Marche) -> list:
     anomalies = []
+    libelles = {'ifu': 'IFU', 'rccm': 'RCCM', 'telephone': 'numéro de téléphone', 'representant': 'représentant'}
     for lot in marche.lots.all():
         soumissions = list(lot.soumissions.all())
         for champ in ['ifu', 'rccm', 'telephone', 'representant']:
             valeurs = {}
             for s in soumissions:
-                v = getattr(s, champ)
-                if v:
-                    valeurs.setdefault(v, []).append(s.nom)
+                for v in _valeurs_identifiant(s, champ):
+                    valeurs.setdefault(v, set()).add(s.nom)
             for v, noms in valeurs.items():
-                if len(set(noms)) > 1:
+                if len(noms) > 1:
                     anomalies.append({
                         'type': 'collusion', 'gravite': 'elevee',
                         'description': (
-                            f"[{lot.nom_lot}] {', '.join(set(noms))} partagent le même "
-                            f"{champ} ({v}) — possible société-écran ou entente."
+                            f"[{lot.nom_lot}] {', '.join(sorted(noms))} partagent le même "
+                            f"{libelles[champ]} ({v}) — possible société-écran ou entente."
                         ),
                     })
 
         for s in soumissions:
             for champ in ['ifu', 'rccm', 'telephone']:
-                v = getattr(s, champ)
-                if not v:
-                    continue
-                autres = set(
-                    Soumission.objects.filter(**{champ: v})
-                    .exclude(lot__marche_id=marche.id).exclude(nom=s.nom)
-                    .values_list('nom', flat=True)
-                )
-                if autres:
-                    anomalies.append({
-                        'type': 'collusion', 'gravite': 'moyenne',
-                        'description': (
-                            f"{s.nom} partage son {champ} ({v}) avec {', '.join(autres)}, "
-                            f"vu(s) dans d'autres marchés en base."
-                        ),
-                    })
+                for v in _valeurs_identifiant(s, champ):
+                    filtre = {f'{champ}__contains': v} if champ == 'telephone' else {f'{champ}__iexact': v}
+                    autres = set(
+                        Soumission.objects.filter(**filtre)
+                        .exclude(lot__marche_id=marche.id).exclude(nom__iexact=s.nom)
+                        .values_list('nom', flat=True)
+                    )
+                    if autres:
+                        anomalies.append({
+                            'type': 'collusion', 'gravite': 'moyenne',
+                            'description': (
+                                f"{s.nom} partage son {libelles[champ]} ({v}) avec {', '.join(sorted(autres))}, "
+                                f"vu(s) dans d'autres marchés en base."
+                            ),
+                        })
     return anomalies
 
 
