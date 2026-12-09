@@ -52,7 +52,7 @@ def detect_anomalies(document_text: str) -> dict:
 {context if context else "Aucun contexte trouvé dans la base de connaissances. Base-toi sur tes connaissances générales du droit des marchés publics burkinabè, en le précisant."}
 
 ### Document à analyser ###
-{document_text[:8000]}
+{document_text[:20000]}
 
 Analyse ce document et détecte les anomalies."""
 

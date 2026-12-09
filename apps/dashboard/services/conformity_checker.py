@@ -26,6 +26,10 @@ Examine notamment (uniquement si le contexte le permet avec un texte précis) :
 - Les délais (publication, dépôt, validité des offres)
 - Les mentions obligatoires de l'avis
 
+Textes en vigueur : si deux textes se contredisent, applique le plus récent. Le décret
+n°2024-1748/PRES/PM/MEF remplace le décret n°2017-049/PRES/PM/MINEFID : n'utilise l'ancien
+décret que pour un point que le décret de 2024 ne traite pas.
+
 Méthode : raisonne d'abord dans le champ "analyse" (il ne sera jamais montré à l'utilisateur).
 Vérifie chaque point un par un. Ne place dans "anomalies" QUE les points dont tu es certain qu'ils
 contredisent un texte fourni. Si ton raisonnement conclut qu'un point est conforme, ou que les textes
@@ -50,6 +54,10 @@ Réponds UNIQUEMENT en JSON valide, structuré exactement ainsi :
 
 Si aucune non-conformité certaine n'est trouvée, renvoie "anomalies": [] et le résumé "Aucune non-conformité détectée par rapport aux textes réglementaires disponibles."."""
 
+LONGUEUR_MAX_AVIS = 30000          # caractères de l'avis transmis au modèle
+LONGUEUR_MAX_CONTEXTE = 48000      # caractères de textes réglementaires transmis au modèle
+MORCEAUX_SUIVANTS = 1              # morceaux ajoutés après chaque extrait trouvé (articles coupés)
+
 REQUETES_CRITERES = [
     "montant garantie de soumission pourcentage taux du marché",
     "seuils de procédure de passation demande de cotation demande de prix appel d'offres selon montant",
@@ -59,7 +67,7 @@ REQUETES_CRITERES = [
 ]
 
 
-def _collect_hits(n_par_requete: int = 4) -> list:
+def _collect_hits(n_par_requete: int = 3) -> list:
     vus = set()
     hits_dedupliques = []
     for requete in REQUETES_CRITERES:
@@ -78,6 +86,80 @@ def _collect_hits(n_par_requete: int = 4) -> list:
     return hits_dedupliques
 
 
+def _passages_complets(hits: list) -> list:
+    """Les textes sont indexés en morceaux d'environ 2 000 caractères : un article peut être
+    coupé en deux. Pour chaque extrait trouvé, on ajoute le morceau précédent et le(s)
+    suivant(s) du même fichier, puis on fusionne les morceaux qui se suivent, afin que le
+    modèle reçoive des articles entiers."""
+    from .vector_store import get_collection
+    par_fichier = {}
+    for h in hits:
+        meta = h.get("metadata") or {}
+        f, n = meta.get("filename"), meta.get("chunk_id")
+        if f is None or n is None:
+            par_fichier.setdefault(("__brut__", id(h)), {})[0] = h.get("text", "")
+            continue
+        par_fichier.setdefault(f, {})[int(n)] = h.get("text", "")
+
+    try:
+        collection = get_collection(REGLEMENTATION_COLLECTION)
+    except Exception as e:
+        logger.warning(f"Extension des extraits impossible : {e}")
+        collection = None
+
+    if collection is not None:
+        for f, morceaux in par_fichier.items():
+            if isinstance(f, tuple):
+                continue
+            voulus = set()
+            for n in list(morceaux):
+                voulus.update(range(n - 1, n + MORCEAUX_SUIVANTS + 1))
+            manquants = sorted(k for k in voulus if k >= 0 and k not in morceaux)
+            if not manquants:
+                continue
+            try:
+                res = collection.get(where={"$and": [{"filename": f}, {"chunk_id": {"$in": manquants}}]},
+                                     include=["documents", "metadatas"])
+                for doc, meta in zip(res.get("documents") or [], res.get("metadatas") or []):
+                    if meta and meta.get("chunk_id") is not None:
+                        morceaux[int(meta["chunk_id"])] = doc
+            except Exception as e:
+                logger.warning(f"Morceaux voisins introuvables pour {f} : {e}")
+
+    passages, total = [], 0
+    for f, morceaux in par_fichier.items():
+        nom = "" if isinstance(f, tuple) else f
+        suite, prec = [], None
+        for n in sorted(morceaux):
+            if prec is not None and n != prec + 1:
+                passages.append({"filename": nom, "text": _fusionner(suite)})
+                suite = []
+            suite.append(morceaux[n])
+            prec = n
+        if suite:
+            passages.append({"filename": nom, "text": _fusionner(suite)})
+    gardes = []
+    for p in passages:
+        if total + len(p["text"]) > LONGUEUR_MAX_CONTEXTE:
+            break
+        gardes.append(p)
+        total += len(p["text"])
+    return gardes
+
+
+def _fusionner(morceaux: list) -> str:
+    """Recolle des morceaux consécutifs en retirant le chevauchement éventuel."""
+    texte = morceaux[0]
+    for m in morceaux[1:]:
+        chevauchement = 0
+        for k in range(min(300, len(texte), len(m)), 20, -1):
+            if texte.endswith(m[:k]):
+                chevauchement = k
+                break
+        texte += ("" if chevauchement else "\n") + m[chevauchement:]
+    return texte
+
+
 def check_conformity(document_text: str) -> dict:
     hits = _collect_hits()
 
@@ -91,14 +173,15 @@ def check_conformity(document_text: str) -> dict:
             'reglementation_trouvee': False,
         }
 
+    passages = _passages_complets(hits)
     context = "### Extraits réglementaires pertinents ###\n" + "\n\n".join(
-        f"[Source : {h['metadata'].get('filename', '')}]\n{h['text']}" for h in hits
+        f"[Source : {p['filename']}]\n{p['text']}" for p in passages
     )
 
     prompt = f"""{context}
 
 ### Avis de marché à vérifier ###
-{document_text[:9000]}
+{document_text[:LONGUEUR_MAX_AVIS]}
 
 Vérifie la conformité de cet avis. Ne liste QUE les vraies non-conformités trouvées, avec preuve réglementaire."""
 
