@@ -76,73 +76,146 @@ def _nettoyer_taches_orphelines(user):
 
 @login_required
 def accueil_view(request):
+    analyses = Marche.objects.exclude(dernier_score_anomalie__isnull=True)
     context = {
         'page_title': 'Accueil',
         'active_page': 'accueil',
         'total_marches': Marche.objects.count(),
-        'marches_analyses': Marche.objects.exclude(dernier_score_anomalie__isnull=True).count(),
+        'marches_analyses': analyses.count(),
         'conversations': Conversation.objects.filter(user=request.user).count(),
+        'dernieres_analyses': analyses.order_by('-derniere_analyse_date')[:5],
     }
     return render(request, 'dashboard/accueil.html', context)
 
 
+# Filtres du tableau de bord
+_PERIODES = [
+    ('', 'Toute la période'),
+    ('7', '7 derniers jours'),
+    ('30', '30 derniers jours'),
+    ('90', '3 derniers mois'),
+    ('365', '12 derniers mois'),
+]
+_RISQUES = [
+    ('', 'Tous les niveaux'),
+    ('faible', 'Faible risque (70 et plus)'),
+    ('moyen', 'À vérifier (40 à 69)'),
+    ('eleve', 'Risque élevé (moins de 40)'),
+]
+_LIBELLES_TYPES_ANOMALIES = {
+    'collusion': 'Collusion / entente',
+    'statistique': 'Montant atypique',
+    'rag': 'Analyse IA',
+    'ia': 'Analyse IA',
+}
+
+
+def _niveau_risque(score):
+    if score is None:
+        return ''
+    return 'faible' if score >= 70 else ('moyen' if score >= 40 else 'eleve')
+
+
 @login_required
 def dashboard_view(request):
-    marches = Marche.objects.all()
-    marches_analyses = marches.exclude(dernier_score_anomalie__isnull=True).order_by('-derniere_analyse_date')
-    dernier_marche = marches_analyses.first()
-    
-    # Calcul des statistiques avancées
-    total_marches = marches.count()
-    nb_analyses = marches_analyses.count()
-    total_anomalies = sum(len(m.dernieres_anomalies or []) for m in marches_analyses)
-    
-    # Calcul des scores
-    scores = [m.dernier_score_anomalie for m in marches_analyses if m.dernier_score_anomalie is not None]
-    score_moyen = sum(scores) / len(scores) if scores else 0
-    
-    # Distribution des scores
+    from datetime import timedelta
+    from collections import Counter
+
+    tous = Marche.objects.all()
+    analyses = tous.exclude(dernier_score_anomalie__isnull=True)
+
+    # --- Filtres (paramètres GET) ---
+    f = {
+        'periode': request.GET.get('periode', ''),
+        'entite': request.GET.get('entite', ''),
+        'procedure': request.GET.get('procedure', ''),
+        'risque': request.GET.get('risque', ''),
+        'q': request.GET.get('q', '').strip(),
+    }
+    filtres = analyses
+    if f['periode'] in {p for p, _ in _PERIODES if p}:
+        filtres = filtres.filter(derniere_analyse_date__gte=timezone.now() - timedelta(days=int(f['periode'])))
+    if f['entite']:
+        filtres = filtres.filter(entite=f['entite'])
+    if f['procedure']:
+        filtres = filtres.filter(type_procedure=f['procedure'])
+    if f['risque'] == 'faible':
+        filtres = filtres.filter(dernier_score_anomalie__gte=70)
+    elif f['risque'] == 'moyen':
+        filtres = filtres.filter(dernier_score_anomalie__gte=40, dernier_score_anomalie__lt=70)
+    elif f['risque'] == 'eleve':
+        filtres = filtres.filter(dernier_score_anomalie__lt=40)
+    if f['q']:
+        from django.db.models import Q
+        filtres = filtres.filter(Q(reference__icontains=f['q']) | Q(objet__icontains=f['q']) | Q(entite__icontains=f['q']))
+    filtres = filtres.order_by('-derniere_analyse_date')
+    nb_filtres_actifs = sum(1 for v in f.values() if v)
+
+    liste = list(filtres)
+    scores = [m.dernier_score_anomalie for m in liste]
+    nb = len(liste)
+    total_anomalies = sum(len(m.dernieres_anomalies or []) for m in liste)
+    score_moyen = sum(scores) / nb if nb else 0
     nb_bon = sum(1 for s in scores if s >= 70)
     nb_moyen = sum(1 for s in scores if 40 <= s < 70)
     nb_faible = sum(1 for s in scores if s < 40)
-    
-    # Pourcentages
-    total = nb_bon + nb_moyen + nb_faible
-    pourcentage_bon = (nb_bon / total * 100) if total > 0 else 0
-    pourcentage_moyen = (nb_moyen / total * 100) if total > 0 else 0
-    pourcentage_faible = (nb_faible / total * 100) if total > 0 else 0
-    pourcentage_analyse = (nb_analyses / total_marches * 100) if total_marches > 0 else 0
-    
-    # Données pour l'évolution des scores (derniers 10)
-    dernieres_analyses = marches_analyses[:10]
-    dates_labels = [m.derniere_analyse_date.strftime('%d/%m') for m in dernieres_analyses if m.derniere_analyse_date]
-    scores_data = [float(m.dernier_score_anomalie or 0) for m in dernieres_analyses]
-    
-    # Inverser pour avoir l'ordre chronologique
-    dates_labels.reverse()
-    scores_data.reverse()
-    
+
+    def pct(x):
+        return (x / nb * 100) if nb else 0
+
+    # Scores des 15 dernières analyses (ordre chronologique)
+    recentes = [m for m in liste if m.derniere_analyse_date][:15][::-1]
+    chart_labels = [(m.reference or 'Sans référence')[:28] for m in recentes]
+    chart_dates = [m.derniere_analyse_date.strftime('%d/%m/%Y') for m in recentes]
+    chart_scores = [round(float(m.dernier_score_anomalie), 1) for m in recentes]
+
+    # Entités les plus signalées et types d'anomalies
+    par_entite = Counter()
+    par_type = Counter()
+    for m in liste:
+        anomalies = m.dernieres_anomalies or []
+        if anomalies:
+            par_entite[m.entite or 'Entité non renseignée'] += len(anomalies)
+        for a in anomalies:
+            t = str(a.get('type') or 'ia').lower() if isinstance(a, dict) else 'ia'
+            par_type[_LIBELLES_TYPES_ANOMALIES.get(t, 'Analyse IA')] += 1
+    top_entites = par_entite.most_common(6)
+    max_entite = top_entites[0][1] if top_entites else 1
+    types_anomalies = par_type.most_common()
+    max_type = types_anomalies[0][1] if types_anomalies else 1
+
+    for m in liste[:25]:
+        m.niveau = _niveau_risque(m.dernier_score_anomalie)
+
     context = {
         'page_title': 'Tableau de bord',
         'active_page': 'dashboard',
-        'marches_analyses_exist': nb_analyses > 0,
+        'marches_analyses_exist': analyses.exists(),
+        'filtres': f,
+        'nb_filtres_actifs': nb_filtres_actifs,
+        'choix_periodes': _PERIODES,
+        'choix_risques': _RISQUES,
+        'choix_entites': sorted({e for e in analyses.values_list('entite', flat=True) if e}),
+        'choix_procedures': sorted({p for p in analyses.values_list('type_procedure', flat=True) if p}),
         'statistiques': {
-            'total_marches': total_marches,
-            'marches_analyses': nb_analyses,
+            'total_marches': tous.count(),
+            'total_analyses': analyses.count(),
+            'marches_analyses': nb,
             'score_moyen': score_moyen,
+            'niveau_moyen': _niveau_risque(score_moyen) if nb else '',
             'total_anomalies': total_anomalies,
-            'pourcentage_analyse': pourcentage_analyse,
-            'nb_bon': nb_bon,
-            'nb_moyen': nb_moyen,
-            'nb_faible': nb_faible,
-            'pourcentage_bon': pourcentage_bon,
-            'pourcentage_moyen': pourcentage_moyen,
-            'pourcentage_faible': pourcentage_faible,
+            'anomalies_par_marche': (total_anomalies / nb) if nb else 0,
+            'pourcentage_analyse': (analyses.count() / tous.count() * 100) if tous.count() else 0,
+            'nb_bon': nb_bon, 'nb_moyen': nb_moyen, 'nb_faible': nb_faible,
+            'pourcentage_bon': pct(nb_bon), 'pourcentage_moyen': pct(nb_moyen), 'pourcentage_faible': pct(nb_faible),
         },
-        'dernier_marche': dernier_marche,
-        'dernieres_analyses': dernieres_analyses,
-        'dates_labels': dates_labels,
-        'scores_data': scores_data,
+        'top_entites': [(e, n, n / max_entite * 100) for e, n in top_entites],
+        'types_anomalies': [(t, n, n / max_type * 100) for t, n in types_anomalies],
+        'dernieres_analyses': liste[:25],
+        'nb_resultats': nb,
+        'chart_labels': json.dumps(chart_labels, ensure_ascii=False),
+        'chart_dates': json.dumps(chart_dates),
+        'chart_scores': json.dumps(chart_scores),
     }
     return render(request, 'dashboard/dashboard.html', context)
 
@@ -502,13 +575,18 @@ def chat_view(request):
 
     if conversation_id:
         conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+    elif request.GET.get('nouvelle'):
+        # Nouvelle conversation : on réutilise une conversation encore vide plutôt que d'en empiler
+        conversation = next((c for c in Conversation.objects.filter(user=request.user)[:20] if not c.messages), None) \
+            or Conversation.objects.create(user=request.user, titre="Nouvelle conversation")
+        return redirect(f"{request.path}?conversation_id={conversation.id}")
     else:
         conversation = Conversation.objects.filter(user=request.user).order_by('-date_modification').first()
         if not conversation:
             conversation = Conversation.objects.create(user=request.user, titre="Nouvelle conversation")
 
     context = {
-        'page_title': 'Chat intelligent',
+        'page_title': 'Assistant',
         'active_page': 'chat',
         'conversation': conversation,
         'conversations_list': Conversation.objects.filter(user=request.user).order_by('-date_modification'),

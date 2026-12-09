@@ -1,225 +1,106 @@
 {% extends 'base.html' %}
-{% load static %}
 
 {% block extra_head %}
 <style>
-    /* Styles spécifiques à la page de détection */
-    .das-results-section {
-        margin-top: 32px;
+    /* ---- Verdict ---- */
+    .verdict { display: flex; align-items: center; gap: 22px; min-width: 0; }
+    .score-dial {
+        --pct: 0; --ring: var(--green);
+        width: 112px; height: 112px; border-radius: 50%; flex-shrink: 0;
+        background: conic-gradient(var(--ring) calc(var(--pct) * 1%), #E6ECE8 0);
+        display: grid; place-items: center;
     }
-    
-    .das-export-actions {
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
+    .score-dial.mid { --ring: var(--laterite); }
+    .score-dial.high { --ring: var(--red); }
+    .score-dial-inner {
+        width: 88px; height: 88px; border-radius: 50%; background: var(--surface);
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
     }
-    
-    .das-export-actions .btn-download {
-        font-size: 0.85rem;
-        padding: 10px 20px;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        border-radius: var(--radius-sm);
-        font-weight: 600;
-        transition: var(--transition);
-        border: none;
-        cursor: pointer;
+    .score-dial .score-value { font-family: var(--font-title); font-stretch: 87%; font-size: 2.1rem; font-weight: 800; color: var(--ink); line-height: 1; }
+    .score-dial .score-max { font-size: 0.8rem; color: var(--faint); }
+    .verdict-label { font-size: 0.92rem; font-weight: 700; margin-bottom: 4px; }
+    .verdict-label.low { color: #0A6537; }
+    .verdict-label.mid { color: #924020; }
+    .verdict-label.high { color: #A0151F; }
+
+    .export-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .export-actions .btn { padding: 10px 16px; font-size: 0.93rem; }
+    .export-actions .fa-file-excel { color: #1D6F42; }
+    .export-actions .fa-file-csv { color: var(--green); }
+
+    /* ---- Anomalies ---- */
+    .das-gravite-resume { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 16px; }
+    .das-gravite-chip {
+        font-size: 0.86rem; font-weight: 600; padding: 5px 12px; border-radius: 999px;
+        border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; color: var(--ink);
+        display: inline-flex; align-items: center; gap: 7px;
     }
-    
-    .das-export-actions .btn-download-excel {
-        background: #217346;
-        color: #ffffff;
-    }
-    
-    .das-export-actions .btn-download-excel:hover {
-        background: #1a5c39;
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-md);
-    }
-    
-    .das-export-actions .btn-download-csv {
-        background: var(--primary);
-        color: #ffffff;
-    }
-    
-    .das-export-actions .btn-download-csv:hover {
-        background: var(--primary-light);
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-md);
-    }
-    
+    .das-gravite-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
+    .das-gravite-chip.elevee::before { background: var(--red); }
+    .das-gravite-chip.moyenne::before { background: var(--laterite); }
+    .das-gravite-chip.faible::before { background: var(--green); }
+    .das-gravite-chip.actif { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .das-gravite-hint { color: var(--faint); font-size: 0.84rem; align-self: center; }
+
     .das-anomaly-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
+        list-style: none; display: grid; gap: 12px;
+        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
     }
-    
     .das-anomaly-item {
-        display: flex;
-        gap: 14px;
-        padding: 14px 18px;
-        border-radius: var(--radius-sm);
-        border-left: 4px solid #dcd6c7;
-        background: #f8f7f4;
-        font-size: 0.88rem;
-        line-height: 1.5;
-        align-items: flex-start;
+        display: flex; flex-direction: column; gap: 7px;
+        padding: 16px 18px; border: 1px solid var(--line); border-left: 4px solid var(--line-strong);
+        border-radius: var(--radius-sm); background: var(--surface);
     }
-    
-    .das-anomaly-item.das-gravite-elevee { border-left-color: var(--danger); }
-    .das-anomaly-item.das-gravite-moyenne { border-left-color: var(--warning); }
-    .das-anomaly-item.das-gravite-faible { border-left-color: var(--success); }
-    
-    .das-anomaly-tag {
-        font-family: 'Inter', sans-serif;
-        font-size: 0.65rem;
-        text-transform: uppercase;
-        font-weight: 700;
-        padding: 3px 10px;
-        border-radius: 50px;
-        background: #fff;
-        border: 1px solid #dcd6c7;
-        color: var(--text-secondary);
-        flex-shrink: 0;
-        letter-spacing: 0.04em;
-    }
-    
-    .das-similaire-item {
-        display: flex;
-        gap: 14px;
-        align-items: baseline;
-        padding: 12px 0;
-        border-bottom: 1px solid #f0eeea;
-        font-size: 0.88rem;
-    }
-    
-    .das-similaire-item:last-child { border-bottom: none; }
-    
-    .das-similaire-score {
-        font-weight: 700;
-        color: var(--gold);
-        min-width: 52px;
-        font-size: 0.85rem;
-    }
-    
-    .das-similaire-score.high { color: var(--success); }
-    .das-similaire-score.medium { color: var(--warning); }
-    .das-similaire-score.low { color: var(--danger); }
-    
-    .das-source-tag {
-        font-size: 0.7rem;
-        color: var(--text-light);
-        display: block;
-        margin-top: 2px;
-    }
-    
-    .das-score-ring-large {
-        --pct: 0;
-        --ring-color: var(--primary);
-        width: 130px;
-        height: 130px;
-        border-radius: 50%;
-        background: conic-gradient(var(--ring-color) calc(var(--pct) * 1%), #e9edf3 0);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-    }
-    
-    .das-score-ring-inner {
-        width: 102px;
-        height: 102px;
-        border-radius: 50%;
-        background: var(--bg-white);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-    }
-    
-    .das-score-ring-inner .score-value {
-        font-size: 2rem;
-        font-weight: 700;
-        color: var(--text-primary);
-        line-height: 1;
-    }
-    
-    .das-score-ring-inner .score-max {
-        font-size: 0.75rem;
-        color: var(--text-secondary);
-    }
-    
-    .das-score-ring-large.score-good { --ring-color: var(--success); }
-    .das-score-ring-large.score-medium { --ring-color: var(--warning); }
-    .das-score-ring-large.score-bad { --ring-color: var(--danger); }
-    
-    /* ---- Anomalies (présentation revue) ---- */
-    .das-gravite-resume { display:flex; gap:8px; flex-wrap:wrap; margin:-4px 0 14px; }
-    .das-gravite-chip { font-size:.75rem; font-weight:600; padding:4px 10px; border-radius:999px; border:1px solid; cursor:pointer; background:#fff; }
-    .das-gravite-chip.elevee { color:var(--danger); border-color:var(--danger); }
-    .das-gravite-chip.moyenne { color:var(--warning); border-color:var(--warning); }
-    .das-gravite-chip.faible { color:var(--success); border-color:var(--success); }
-    .das-gravite-chip.actif { color:#fff; }
-    .das-gravite-chip.elevee.actif { background:var(--danger); }
-    .das-gravite-chip.moyenne.actif { background:var(--warning); }
-    .das-gravite-chip.faible.actif { background:var(--success); }
-    .das-anomaly-item { flex-direction:column; gap:6px; background:#fff; border:1px solid #eee9df; border-left-width:4px; }
-    .das-anomaly-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-    .das-anomaly-tag.elevee { color:var(--danger); border-color:var(--danger); }
-    .das-anomaly-tag.moyenne { color:var(--warning); border-color:var(--warning); }
-    .das-anomaly-tag.faible { color:var(--success); border-color:var(--success); }
-    .das-anomaly-type { font-size:.72rem; color:var(--text-secondary); display:inline-flex; align-items:center; gap:5px; }
-    .das-anomaly-titre { font-weight:600; color:var(--text-primary); }
-    .das-anomaly-desc { color:var(--text-primary); }
-    .das-anomaly-sources { display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
-    .das-anomaly-sources a { font-size:.75rem; text-decoration:none; color:var(--primary); background:#f6f3ea;
-                             border:1px solid #ece5d3; border-radius:999px; padding:2px 10px; max-width:100%;
-                             overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .das-anomaly-sources a:hover { border-color:var(--primary); }
-    .das-anomaly-more { margin-top:10px; border:none; background:none; color:var(--primary); cursor:pointer; font-size:.85rem; }
-    .das-similaire-item a.das-sim-link { color:var(--text-primary); text-decoration:none; }
-    .das-similaire-item a.das-sim-link:hover strong { color:var(--primary); text-decoration:underline; }
-    .das-similaire-item .das-open { font-size:.72rem; color:var(--primary); margin-left:4px; }
-
-    /* ---- Disposition : anomalies puis marchés similaires, en pleine largeur ---- */
-    .resultats-wrapper .resultats-grid { grid-template-columns: 1fr; }
-    .das-anomaly-list {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-        gap: 12px;
-        align-items: stretch;
-    }
-    .das-anomaly-item { height: 100%; box-sizing: border-box; }
     .das-anomaly-item[hidden] { display: none; }
-    .das-similaires-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 12px;
+    .das-anomaly-item.das-gravite-elevee { border-left-color: var(--red); }
+    .das-anomaly-item.das-gravite-moyenne { border-left-color: var(--laterite); }
+    .das-anomaly-item.das-gravite-faible { border-left-color: var(--green); }
+    .das-anomaly-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .das-anomaly-tag { font-size: 0.8rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+    .das-anomaly-tag.elevee { background: var(--red-soft); color: #A0151F; }
+    .das-anomaly-tag.moyenne { background: var(--laterite-soft); color: #924020; }
+    .das-anomaly-tag.faible { background: var(--green-soft); color: #0A6537; }
+    .das-anomaly-type { font-size: 0.84rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    .das-anomaly-titre { font-family: var(--font-title); font-stretch: 87%; font-weight: 700; font-size: 1.04rem; color: var(--ink); }
+    .das-anomaly-desc { color: var(--text); line-height: 1.6; font-size: 0.97rem; }
+    .das-anomaly-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .das-anomaly-sources a {
+        font-size: 0.82rem; text-decoration: none; color: var(--green); background: var(--green-soft);
+        border-radius: 999px; padding: 3px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .das-similaires-grid .das-similaire-item {
-        flex-direction: column;
-        gap: 6px;
-        align-items: stretch;
-        padding: 14px 16px;
-        border: 1px solid #eee9df;
-        border-radius: var(--radius-sm);
-        background: #fff;
+    .das-anomaly-sources a:hover { color: var(--ink); text-decoration: underline; }
+    .das-anomaly-more {
+        margin-top: 14px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+        cursor: pointer; font-size: 0.92rem; font-weight: 600; padding: 9px 14px; border-radius: var(--radius-sm);
     }
-    .das-similaires-grid .das-similaire-item:last-child { border-bottom: 1px solid #eee9df; }
-    .das-similaires-grid .das-similaire-score { font-size: 1.1rem; min-width: 0; }
-    .das-similaires-grid strong { overflow-wrap: anywhere; }
+    .das-anomaly-more:hover { border-color: var(--ink); }
 
-    @media (max-width: 768px) {
-        .das-anomaly-list, .das-similaires-grid { grid-template-columns: 1fr; }
-        .das-export-actions .btn-download {
-            width: 100%;
-            justify-content: center;
-        }
+    /* ---- Marchés similaires ---- */
+    .das-similaires-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .das-similaire-item {
+        display: grid; gap: 6px; align-content: start;
+        padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
+    }
+    .das-similaire-item:hover { border-color: var(--green); }
+    .das-similaire-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .das-similaire-score { font-family: var(--font-title); font-stretch: 87%; font-weight: 800; font-size: 1.15rem; color: var(--ink); }
+    .das-similaire-score small { font-family: var(--font-body); font-weight: 500; font-size: 0.8rem; color: var(--faint); margin-left: 4px; }
+    .sim-meter { height: 5px; border-radius: 3px; background: var(--paper); overflow: hidden; }
+    .sim-meter span { display: block; height: 100%; background: var(--ink-2); }
+    .das-sim-link { color: inherit; text-decoration: none; display: grid; gap: 6px; }
+    .das-sim-ref { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+    .das-sim-link:hover .das-sim-ref { color: var(--green); text-decoration: underline; }
+    .das-source-tag { font-size: 0.83rem; color: var(--muted); }
+    .das-sim-objet { font-size: 0.9rem; color: var(--muted); }
+    .das-open { font-size: 0.78rem; color: var(--green); }
+
+    .upload-steps { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; color: var(--muted); font-size: 0.9rem; }
+    .upload-steps span { display: inline-flex; align-items: center; gap: 7px; }
+    .upload-steps i { color: var(--green); }
+
+    @media (max-width: 640px) {
+        .das-anomaly-list { grid-template-columns: minmax(0, 1fr); }
+        .verdict { flex-direction: column; align-items: flex-start; }
     }
 </style>
 {% endblock %}
@@ -227,35 +108,39 @@
 {% block content %}
 <div class="page-container">
     <div class="page-header">
-        <div class="page-title">
-            <i class="fas fa-shield-alt"></i>
-            <h2>Détection&nbsp;d'anomalies</h2>
-        </div>
-        <p class="page-description">Importez un document de marché public pour une analyse complète : similarité, réglementation et recherche de marchés similaires.</p>
+        <div class="page-title"><h2>Détection d'anomalies</h2></div>
+        <p class="page-description">Importez un résultat provisoire ou un dossier de marché. DAD-SCORE recherche les signes d'entente, les montants atypiques et les écarts aux textes, puis retrouve les marchés comparables.</p>
     </div>
 
-    <!-- Zone d'upload -->
     <div class="upload-section-wrapper">
         <div class="upload-card">
             <form method="POST" enctype="multipart/form-data" class="upload-form">
                 {% csrf_token %}
-                <div class="upload-dropzone" id="pdfDropzone">
-                    <i class="fas fa-file-pdf"></i>
-                    <p><strong>Déposez votre fichier ici</strong></p>
-                    <p class="upload-hint">PDF, DOCX ou TXT</p>
+                <label class="upload-dropzone" id="pdfDropzone" for="fichier">
+                    <i class="fas fa-file-arrow-up"></i>
+                    <span>
+                        <p><strong>Choisissez un fichier</strong> ou déposez-le ici</p>
+                        <p class="upload-hint">PDF, DOCX ou TXT · résultats provisoires, PV d'ouverture, avis</p>
+                    </span>
                     <input type="file" name="fichier" id="fichier" accept=".pdf,.docx,.doc,.txt" required>
-                </div>
+                </label>
                 <button type="submit" class="btn-analyse" id="btnAnalyseDoc">
-                    <i class="fas fa-search"></i> Analyser le document
+                    <i class="fas fa-magnifying-glass-chart"></i> Analyser le document
                 </button>
             </form>
+            <div class="upload-steps" aria-label="Ce que vérifie l'analyse">
+                <span><i class="fas fa-people-arrows"></i> Ententes et identifiants partagés</span>
+                <span><i class="fas fa-chart-bar"></i> Montants atypiques</span>
+                <span><i class="fas fa-book-open"></i> Textes de l'ARCOP</span>
+                <span><i class="fas fa-clone"></i> Marchés similaires</span>
+            </div>
         </div>
     </div>
 
     {% if tache and tache.statut == 'EN_COURS' %}
     <div class="result-panel" id="tacheEnCours" data-tache-id="{{ tache.id }}">
         <i class="fas fa-spinner fa-spin"></i>
-        Analyse de « {{ tache.nom_fichier }} » en cours — vous pouvez changer de page, le résultat s'affichera ici à votre retour.
+        <span>Analyse de « {{ tache.nom_fichier }} » en cours. Vous pouvez changer de page : le résultat s'affichera ici à votre retour.</span>
     </div>
     <script>
     (function poll() {
@@ -271,202 +156,155 @@
     })();
     </script>
     {% elif tache and tache.statut == 'ERREUR' %}
-    <div class="result-panel" style="color: var(--danger);">
-        <i class="fas fa-exclamation-triangle"></i> {{ tache.erreur }}
+    <div class="message message-error" role="alert">
+        <i class="fas fa-circle-exclamation"></i>
+        <span>{{ tache.erreur }}</span>
     </div>
     {% endif %}
 
-    <!-- Résultats -->
     {% if resultat %}
     <div class="resultats-wrapper">
 
-        <!-- Carte de résumé -->
-        <div class="result-summary-card">
-            <div class="result-summary-left">
-                <div class="das-score-ring-large 
-                    {% if resultat.score >= 80 %}score-good
-                    {% elif resultat.score >= 50 %}score-medium
-                    {% else %}score-bad{% endif %}" 
-                    style="--pct: {{ resultat.score|floatformat:0 }};">
-                    <div class="das-score-ring-inner">
+        <section class="result-summary-card" aria-label="Verdict">
+            <div class="verdict">
+                <div class="score-dial {% if resultat.score >= 70 %}low{% elif resultat.score >= 40 %}mid{% else %}high{% endif %}"
+                     style="--pct: {{ resultat.score|floatformat:0 }};" role="img" aria-label="Score {{ resultat.score|floatformat:0 }} sur 100">
+                    <div class="score-dial-inner">
                         <span class="score-value">{{ resultat.score|floatformat:0 }}</span>
-                        <span class="score-max">/ 100</span>
+                        <span class="score-max">sur 100</span>
                     </div>
                 </div>
                 <div class="result-marche-info">
+                    {% if resultat.score >= 70 %}<p class="verdict-label low">Faible risque</p>
+                    {% elif resultat.score >= 40 %}<p class="verdict-label mid">À vérifier</p>
+                    {% else %}<p class="verdict-label high">Risque élevé</p>{% endif %}
                     <h3>{{ marche.reference|default:"Marché analysé" }}</h3>
-                    <p class="result-entite">{{ marche.entite|default:"Entité non spécifiée" }}</p>
+                    <p class="result-entite">{{ marche.entite|default:"Entité non renseignée" }}</p>
                     <div class="result-tags">
                         <span class="result-tag {% if resultat.anomalies_detail %}tag-bad{% else %}tag-good{% endif %}">
-                            <i class="fas fa-exclamation-circle"></i> 
                             {{ resultat.anomalies_detail|length }} anomalie{{ resultat.anomalies_detail|length|pluralize }}
                         </span>
-                        {% if resultat.rag_context_used %}
-                        <span class="result-tag">
-                            <i class="fas fa-book"></i> Analyse RAG
-                        </span>
-                        {% endif %}
                         {% if marches_similaires %}
-                        <span class="result-tag">
-                            <i class="fas fa-project-diagram"></i> 
-                            {{ marches_similaires|length }} marché{{ marches_similaires|length|pluralize }} similaire{{ marches_similaires|length|pluralize }}
-                        </span>
+                        <span class="result-tag">{{ marches_similaires|length }} marché{{ marches_similaires|length|pluralize }} similaire{{ marches_similaires|length|pluralize }}</span>
                         {% endif %}
+                        {% if resultat.rag_context_used %}<span class="result-tag">Textes réglementaires consultés</span>{% endif %}
                     </div>
                 </div>
             </div>
-            <div class="das-export-actions">
-                <a href="{% url 'dashboard:export_excel' marche.id %}" class="btn-download btn-download-excel">
-                    <i class="fas fa-file-excel"></i> Excel
-                </a>
-                <a href="{% url 'dashboard:export_csv' marche.id %}" class="btn-download btn-download-csv">
-                    <i class="fas fa-file-csv"></i> CSV
-                </a>
+            {% if marche %}
+            <div class="export-actions">
+                <a href="{% url 'dashboard:export_excel' marche.id %}" class="btn btn-secondary"><i class="fas fa-file-excel"></i> Rapport Excel</a>
+                <a href="{% url 'dashboard:export_csv' marche.id %}" class="btn btn-secondary"><i class="fas fa-file-csv"></i> CSV</a>
             </div>
-        </div>
+            {% endif %}
+        </section>
 
-        <!-- Résumé -->
         {% if resultat.resume %}
-        <div class="result-summary-text">
-            <h4><i class="fas fa-align-left"></i> Résumé de l'analyse</h4>
+        <section class="result-summary-text">
+            <h4><i class="fas fa-align-left"></i> En résumé</h4>
             <p>{{ resultat.resume }}</p>
-        </div>
+        </section>
         {% endif %}
 
-        <!-- Grille anomalies + marchés similaires -->
-        <div class="resultats-grid">
-            <!-- Anomalies -->
-            <div class="result-panel">
-                <h4>
-                    <i class="fas fa-exclamation-circle" style="color: var(--danger);"></i> 
-                    Anomalies détectées
-                    <span class="count-pill">{{ resultat.anomalies_detail|length }}</span>
-                </h4>
-                {% if resultat.anomalies_detail %}
-                    <div class="das-gravite-resume">
-                        {% if resultat.nb_par_gravite.elevee %}<button type="button" class="das-gravite-chip elevee" data-g="elevee">{{ resultat.nb_par_gravite.elevee }} élevée{{ resultat.nb_par_gravite.elevee|pluralize }}</button>{% endif %}
-                        {% if resultat.nb_par_gravite.moyenne %}<button type="button" class="das-gravite-chip moyenne" data-g="moyenne">{{ resultat.nb_par_gravite.moyenne }} moyenne{{ resultat.nb_par_gravite.moyenne|pluralize }}</button>{% endif %}
-                        {% if resultat.nb_par_gravite.faible %}<button type="button" class="das-gravite-chip faible" data-g="faible">{{ resultat.nb_par_gravite.faible }} faible{{ resultat.nb_par_gravite.faible|pluralize }}</button>{% endif %}
-                    </div>
-                    <ul class="das-anomaly-list" id="anomalyList">
-                    {% for a in resultat.anomalies_detail %}
-                        <li class="das-anomaly-item das-gravite-{{ a.gravite }}" data-g="{{ a.gravite }}"{% if forloop.counter > 6 %} hidden data-extra{% endif %}>
-                            <div class="das-anomaly-head">
-                                <span class="das-anomaly-tag {{ a.gravite }}">{% if a.gravite == 'elevee' %}Élevée{% elif a.gravite == 'faible' %}Faible{% else %}Moyenne{% endif %}</span>
-                                <span class="das-anomaly-type"><i class="fas {{ a.type_icon }}"></i> {{ a.type_label }}</span>
-                            </div>
-                            {% if a.titre %}<div class="das-anomaly-titre">{{ a.titre }}</div>{% endif %}
-                            <div class="das-anomaly-desc">{{ a.description }}</div>
-                            {% if a.sources %}
-                            <div class="das-anomaly-sources">
-                                {% for src in a.sources %}
-                                <a href="{{ src.url }}" target="_blank" rel="noopener" title="{{ src.label }}"><i class="fas fa-book-open"></i> {{ src.label|truncatechars:60 }}</a>
-                                {% endfor %}
-                            </div>
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                    </ul>
-                    {% if resultat.anomalies_detail|length > 6 %}
-                    <button type="button" class="das-anomaly-more" id="anomalyMore">
-                        <i class="fas fa-chevron-down"></i> Voir les {{ resultat.anomalies_detail|length|add:"-6" }} autres anomalies
-                    </button>
-                    {% endif %}
-                {% else %}
-                    <p class="no-anomalies"><i class="fas fa-check-circle"></i> Aucune anomalie détectée.</p>
-                {% endif %}
-            </div>
-
-            <!-- Marchés similaires -->
-            <div class="result-panel">
-                <h4>
-                    <i class="fas fa-project-diagram"></i> Marchés similaires
-                    {% if marches_similaires %}<span class="count-pill">{{ marches_similaires|length }}</span>{% endif %}
-                </h4>
-                {% if marches_similaires %}
-                    <div class="das-similaires-grid">
-                    {% for ms in marches_similaires %}
-                    <div class="das-similaire-item">
-                        <span class="das-similaire-score 
-                            {% if ms.score_pct >= 80 %}high
-                            {% elif ms.score_pct >= 50 %}medium
-                            {% else %}low{% endif %}">
-                            {{ ms.score_pct }}%
-                        </span>
-                        <div>
-                            {% if ms.url %}<a class="das-sim-link" href="{{ ms.url }}" target="_blank" rel="noopener" title="Ouvrir la source">{% endif %}
-                            {% if ms.marche %}
-                                <strong>{{ ms.marche.reference }}</strong>{% if ms.url %}<span class="das-open"><i class="fas fa-external-link-alt"></i></span>{% endif %}
-                                <span class="das-source-tag">{{ ms.marche.entite|default:"" }}{% if ms.marche.entite %} · {% endif %}{{ ms.source }}</span>
-                                <p style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 2px;">
-                                    {{ ms.marche.objet|truncatechars:120 }}
-                                </p>
-                            {% else %}
-                                <p style="font-size: 0.85rem; color: var(--text-secondary);">
-                                    {{ ms.text|truncatechars:150 }}{% if ms.url %}<span class="das-open"><i class="fas fa-external-link-alt"></i></span>{% endif %}
-                                </p>
-                                <span class="das-source-tag">{{ ms.source }}</span>
-                            {% endif %}
-                            {% if ms.url %}</a>{% endif %}
+        <section class="result-panel" aria-labelledby="titre-anomalies">
+            <h4 id="titre-anomalies"><i class="fas fa-triangle-exclamation"></i> Anomalies relevées <span class="count-pill">{{ resultat.anomalies_detail|length }}</span></h4>
+            {% if resultat.anomalies_detail %}
+                <div class="das-gravite-resume">
+                    {% if resultat.nb_par_gravite.elevee %}<button type="button" class="das-gravite-chip elevee" data-g="elevee">{{ resultat.nb_par_gravite.elevee }} gravité élevée</button>{% endif %}
+                    {% if resultat.nb_par_gravite.moyenne %}<button type="button" class="das-gravite-chip moyenne" data-g="moyenne">{{ resultat.nb_par_gravite.moyenne }} gravité moyenne</button>{% endif %}
+                    {% if resultat.nb_par_gravite.faible %}<button type="button" class="das-gravite-chip faible" data-g="faible">{{ resultat.nb_par_gravite.faible }} gravité faible</button>{% endif %}
+                    <span class="das-gravite-hint">Cliquez pour filtrer</span>
+                </div>
+                <ul class="das-anomaly-list" id="anomalyList">
+                {% for a in resultat.anomalies_detail %}
+                    <li class="das-anomaly-item das-gravite-{{ a.gravite }}" data-g="{{ a.gravite }}"{% if forloop.counter > 6 %} hidden data-extra{% endif %}>
+                        <div class="das-anomaly-head">
+                            <span class="das-anomaly-tag {{ a.gravite }}">{% if a.gravite == 'elevee' %}Élevée{% elif a.gravite == 'faible' %}Faible{% else %}Moyenne{% endif %}</span>
+                            <span class="das-anomaly-type"><i class="fas {{ a.type_icon }}"></i> {{ a.type_label }}</span>
                         </div>
-                    </div>
-                    {% endfor %}
-                    </div>
-                {% else %}
-                    <p class="no-anomalies" style="color: var(--text-secondary);">
-                        <i class="fas fa-info-circle"></i> Aucun marché similaire trouvé.
-                    </p>
+                        {% if a.titre %}<div class="das-anomaly-titre">{{ a.titre }}</div>{% endif %}
+                        <div class="das-anomaly-desc">{{ a.description }}</div>
+                        {% if a.sources %}
+                        <div class="das-anomaly-sources">
+                            {% for src in a.sources %}
+                            <a href="{{ src.url }}" target="_blank" rel="noopener" title="{{ src.label }}"><i class="fas fa-book-open"></i> {{ src.label|truncatechars:60 }}</a>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+                </ul>
+                {% if resultat.anomalies_detail|length > 6 %}
+                <button type="button" class="das-anomaly-more" id="anomalyMore">
+                    Afficher les {{ resultat.anomalies_detail|length|add:"-6" }} autres anomalies
+                </button>
                 {% endif %}
+            {% else %}
+                <p class="no-anomalies"><i class="fas fa-circle-check"></i> Aucune anomalie relevée sur ce document.</p>
+            {% endif %}
+        </section>
+
+        <section class="result-panel" aria-labelledby="titre-similaires">
+            <h4 id="titre-similaires"><i class="fas fa-clone"></i> Marchés comparables {% if marches_similaires %}<span class="count-pill">{{ marches_similaires|length }}</span>{% endif %}</h4>
+            {% if marches_similaires %}
+            <p class="panel-sub">Classés par ressemblance avec le document analysé. Cliquez pour ouvrir la source.</p>
+            <div class="das-similaires-grid">
+                {% for ms in marches_similaires %}
+                <article class="das-similaire-item">
+                    <div class="das-similaire-top">
+                        <span class="das-similaire-score">{{ ms.score_pct|floatformat:0 }} %<small>de ressemblance</small></span>
+                        {% if ms.url %}<span class="das-open"><i class="fas fa-arrow-up-right-from-square"></i></span>{% endif %}
+                    </div>
+                    <div class="sim-meter"><span style="width: {{ ms.score_pct|stringformat:'.0f' }}%;"></span></div>
+                    {% if ms.url %}<a class="das-sim-link" href="{{ ms.url }}" target="_blank" rel="noopener">{% else %}<div class="das-sim-link">{% endif %}
+                    {% if ms.marche %}
+                        <span class="das-sim-ref">{{ ms.marche.reference|default:"Sans référence" }}</span>
+                        {% if ms.marche.entite %}<span class="das-source-tag">{{ ms.marche.entite }}</span>{% endif %}
+                        {% if ms.marche.objet %}<span class="das-sim-objet">{{ ms.marche.objet|truncatechars:110 }}</span>{% endif %}
+                    {% else %}
+                        <span class="das-sim-objet">{{ ms.text|truncatechars:150 }}</span>
+                        <span class="das-source-tag">{{ ms.source }}</span>
+                    {% endif %}
+                    {% if ms.url %}</a>{% else %}</div>{% endif %}
+                </article>
+                {% endfor %}
             </div>
-        </div>
+            {% else %}
+            <p class="empty-note">Aucun marché comparable trouvé dans la base.</p>
+            {% endif %}
+        </section>
 
-        <!-- Recommandations -->
         {% if resultat.recommandations %}
-        <div class="result-panel recommandations-panel">
-            <h4><i class="fas fa-lightbulb"></i> Recommandations</h4>
+        <section class="result-panel recommandations-panel">
+            <h4><i class="fas fa-list-check"></i> Recommandations</h4>
             <p>{{ resultat.recommandations }}</p>
-        </div>
+        </section>
         {% endif %}
-
     </div>
     {% endif %}
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const pdfDropzone = document.getElementById('pdfDropzone');
-    const pdfInput = document.getElementById('fichier');
-    const fileLabel = pdfDropzone.querySelector('p');
-    
-    if (pdfDropzone && pdfInput) {
-        pdfDropzone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            pdfDropzone.classList.add('drag-over');
-        });
-        
-        pdfDropzone.addEventListener('dragleave', (e) => {
-            e.preventDefault();
-            pdfDropzone.classList.remove('drag-over');
-        });
-        
-        pdfDropzone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            pdfDropzone.classList.remove('drag-over');
-            const files = e.dataTransfer.files;
-            if (files.length) {
-                pdfInput.files = files;
-                fileLabel.innerHTML = `<strong>Fichier sélectionné :</strong> ${files[0].name}`;
-            }
-        });
-        
-        pdfInput.addEventListener('change', function() {
-            if (this.files.length) {
-                fileLabel.innerHTML = `<strong>Fichier sélectionné :</strong> ${this.files[0].name}`;
-            }
-        });
-    }
+document.addEventListener('DOMContentLoaded', function () {
+    const dropzone = document.getElementById('pdfDropzone');
+    const input = document.getElementById('fichier');
+    const label = dropzone.querySelector('p');
 
-    // Filtre des anomalies par gravité + « voir plus »
+    function afficherNom(f) { label.innerHTML = '<strong>Fichier choisi :</strong> ' + f.name.replace(/</g, '&lt;'); }
+
+    ['dragover', 'dragenter'].forEach(function (ev) {
+        dropzone.addEventListener(ev, function (e) { e.preventDefault(); dropzone.classList.add('drag-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+        dropzone.addEventListener(ev, function () { dropzone.classList.remove('drag-over'); });
+    });
+    dropzone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; afficherNom(input.files[0]); }
+    });
+    input.addEventListener('change', function () { if (this.files.length) afficherNom(this.files[0]); });
+
+    // Filtre des anomalies par gravité et « afficher plus »
     const liste = document.getElementById('anomalyList');
     const plus = document.getElementById('anomalyMore');
     if (plus) plus.addEventListener('click', function () {
@@ -485,20 +323,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Cette analyse combine similarité + conformité + recherche de
-    // marchés similaires côté serveur, donc plus longue que les autres
-    // pages : le spinner + curseur d'attente est particulièrement
-    // important ici pour que l'utilisateur ne pense pas que ça a planté.
-    const formAnalyse = document.querySelector('.upload-form');
-    const btnAnalyseDoc = document.getElementById('btnAnalyseDoc');
-
-    formAnalyse.addEventListener('submit', function () {
-        if (!pdfInput.files.length) {
-            return;
-        }
-        btnAnalyseDoc.disabled = true;
-        btnAnalyseDoc.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyse en cours...';
-        document.body.style.cursor = 'progress';
+    // L'analyse prend du temps : on le montre clairement
+    const form = document.querySelector('.upload-form');
+    const bouton = document.getElementById('btnAnalyseDoc');
+    form.addEventListener('submit', function () {
+        if (!input.files.length) return;
+        bouton.disabled = true;
+        bouton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyse en cours…';
     });
 });
 </script>

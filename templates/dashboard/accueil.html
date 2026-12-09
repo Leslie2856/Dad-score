@@ -1,70 +1,79 @@
 {% extends 'base.html' %}
-{% load static %}
 
 {% block content %}
-<div class="dashboard-container">
-    <div class="dashboard-header">
-        <h2>Bienvenue, {{ user.get_full_name|default:user.username }}</h2>
-        <p>DAD-SCORE — Système intelligent d'évaluation des marchés publics</p>
-    </div>
+<div class="page-container">
+    <section class="home-hero">
+        <div>
+            <h2>Bonjour {{ user.first_name|default:user.username }}</h2>
+            <p>Que souhaitez-vous contrôler aujourd'hui ? Importez un résultat provisoire ou un avis de marché, ou posez une question à l'assistant.</p>
+        </div>
+        <div class="home-figures" aria-label="Chiffres clés">
+            <div class="home-figure"><span class="num">{{ total_marches }}</span><span>marchés en base</span></div>
+            <div class="home-figure"><span class="num">{{ marches_analyses }}</span><span>analysés</span></div>
+            <div class="home-figure"><span class="num">{{ conversations }}</span><span>conversations</span></div>
+        </div>
+    </section>
 
-    <div class="stats-grid">
-        <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-                <i class="fas fa-folder-open"></i>
-            </div>
-            <div class="stat-info">
-                <h3>Marchés en base</h3>
-                <p class="stat-number">{{ total_marches }}</p>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
-                <i class="fas fa-shield-alt"></i>
-            </div>
-            <div class="stat-info">
-                <h3>Marchés analysés</h3>
-                <p class="stat-number">{{ marches_analyses }}</p>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
-                <i class="fas fa-comments"></i>
-            </div>
-            <div class="stat-info">
-                <h3>Conversations</h3>
-                <p class="stat-number">{{ conversations }}</p>
-            </div>
-        </div>
-    </div>
-
-    <div class="dashboard-actions">
-        <div class="action-card">
-            <i class="fas fa-chart-pie"></i>
-            <h3>Tableau de bord</h3>
-            <p>Visualisez les résultats et statistiques des marchés analysés</p>
-            <a href="{% url 'dashboard:dashboard' %}" class="btn btn-secondary">
-                <i class="fas fa-chart-pie"></i> Voir le tableau de bord
+    <div class="home-grid">
+        <div class="home-actions">
+            <a class="home-action" href="{% url 'dashboard:detection_anomalie' %}">
+                <span class="home-action-icon laterite"><i class="fas fa-magnifying-glass-chart"></i></span>
+                <span>
+                    <h3>Analyser un résultat provisoire</h3>
+                    <p>Repérer les ententes, les identifiants partagés et les montants atypiques, et retrouver les marchés similaires.</p>
+                </span>
+                <span class="home-action-go" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+            </a>
+            <a class="home-action" href="{% url 'dashboard:conformite' %}">
+                <span class="home-action-icon"><i class="fas fa-scale-balanced"></i></span>
+                <span>
+                    <h3>Vérifier la conformité d'un avis</h3>
+                    <p>Comparer garanties, seuils et délais aux textes réglementaires de l'ARCOP.</p>
+                </span>
+                <span class="home-action-go" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+            </a>
+            <a class="home-action" href="{% url 'dashboard:chat' %}">
+                <span class="home-action-icon gold"><i class="fas fa-comments"></i></span>
+                <span>
+                    <h3>Poser une question à l'assistant</h3>
+                    <p>Attributaires, références, articles de décret : l'assistant cherche dans la base et les textes.</p>
+                </span>
+                <span class="home-action-go" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+            </a>
+            <a class="home-action" href="{% url 'dashboard:dashboard' %}">
+                <span class="home-action-icon ink"><i class="fas fa-chart-column"></i></span>
+                <span>
+                    <h3>Suivre les résultats</h3>
+                    <p>Scores, niveaux de risque et entités les plus signalées, avec filtres.</p>
+                </span>
+                <span class="home-action-go" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
             </a>
         </div>
 
-        <div class="action-card">
-            <i class="fas fa-shield-alt"></i>
-            <h3>Détection d'anomalies</h3>
-            <p>Importez un document pour une analyse de similarité et de conformité</p>
-            <a href="{% url 'dashboard:detection_anomalie' %}" class="btn btn-secondary">
-                <i class="fas fa-search"></i> Analyser un document
-            </a>
-        </div>
-
-        <div class="action-card">
-            <i class="fas fa-robot"></i>
-            <h3>Chat intelligent</h3>
-            <p>Posez des questions sur les marchés publics à notre assistant IA</p>
-            <a href="{% url 'dashboard:chat' %}" class="btn btn-secondary">
-                <i class="fas fa-comment"></i> Discuter
-            </a>
-        </div>
+        <section class="panel" aria-labelledby="dernieres">
+            <h3 class="panel-title" id="dernieres"><i class="fas fa-clock-rotate-left"></i> Dernières analyses</h3>
+            {% if dernieres_analyses %}
+            <ul class="activity-list">
+                {% for m in dernieres_analyses %}
+                <li>
+                    <span style="min-width:0;">
+                        <span class="activity-ref">{{ m.reference|default:"Sans référence" }}</span>
+                        <span class="activity-meta">{{ m.entite|default:"Entité non renseignée" }} · {{ m.derniere_analyse_date|date:"d/m/Y" }}</span>
+                    </span>
+                    {% if m.dernier_score_anomalie >= 70 %}
+                    <span class="tag tag-low">{{ m.dernier_score_anomalie|floatformat:0 }}/100</span>
+                    {% elif m.dernier_score_anomalie >= 40 %}
+                    <span class="tag tag-mid">{{ m.dernier_score_anomalie|floatformat:0 }}/100</span>
+                    {% else %}
+                    <span class="tag tag-high">{{ m.dernier_score_anomalie|floatformat:0 }}/100</span>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty-note">Aucune analyse pour l'instant. <a href="{% url 'dashboard:detection_anomalie' %}">Analysez un premier document</a> pour suivre les résultats ici.</p>
+            {% endif %}
+        </section>
     </div>
 </div>
 {% endblock %}

@@ -1,37 +1,74 @@
 {% extends 'base.html' %}
-{% load static %}
+
+{% block extra_head %}
+<style>
+    .verdict-badge {
+        width: 64px; height: 64px; border-radius: 16px; flex-shrink: 0;
+        display: grid; place-items: center; font-size: 1.6rem;
+    }
+    .verdict-badge.ok { background: var(--green-soft); color: var(--green); }
+    .verdict-badge.ko { background: var(--red-soft); color: var(--red); }
+    .verdict-title { font-family: var(--font-title); font-stretch: 87%; font-size: 1.5rem; font-weight: 800; }
+    .verdict-title.ok { color: #0A6537; }
+    .verdict-title.ko { color: #A0151F; }
+    .verdict-file { color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+
+    .nc-list { list-style: none; display: grid; gap: 12px; counter-reset: nc; }
+    .nc-item {
+        display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px;
+        padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
+    }
+    .nc-item::before {
+        counter-increment: nc; content: counter(nc);
+        width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+        background: var(--red-soft); color: #A0151F; font-weight: 700; font-family: var(--font-title);
+    }
+    .nc-critere { font-family: var(--font-title); font-stretch: 87%; font-weight: 700; font-size: 1.05rem; color: var(--ink); }
+    .nc-explication { margin-top: 4px; line-height: 1.6; max-width: 90ch; }
+    .nc-source { margin-top: 10px; font-size: 0.88rem; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+    .nc-source a { color: var(--green); font-weight: 600; }
+    .criteria { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .criteria span { font-size: 0.86rem; padding: 4px 11px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--muted); }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="page-container">
     <div class="page-header">
-        <div class="page-title">
-            <i class="fas fa-balance-scale"></i>
-            <h2>Conformité réglementaire</h2>
-        </div>
-        <p class="page-description">Vérifiez qu'un avis de marché respecte les textes réglementaires (arrêtés, décrets, circulaires ARCOP)</p>
+        <div class="page-title"><h2>Conformité réglementaire</h2></div>
+        <p class="page-description">Importez un avis de marché. DAD-SCORE le compare aux arrêtés, décrets et circulaires de l'ARCOP et ne signale que les écarts appuyés par un texte.</p>
     </div>
 
     <div class="upload-section-wrapper">
         <div class="upload-card">
             <form method="POST" enctype="multipart/form-data">
                 {% csrf_token %}
-                <div class="upload-dropzone" id="pdfDropzone">
-                    <i class="fas fa-file-alt"></i>
-                    <p>Déposez l'avis de marché ici</p>
-                    <p class="upload-hint">PDF, DOCX ou TXT</p>
+                <label class="upload-dropzone" id="pdfDropzone" for="fichier">
+                    <i class="fas fa-file-lines"></i>
+                    <span>
+                        <p><strong>Choisissez l'avis de marché</strong> ou déposez-le ici</p>
+                        <p class="upload-hint">PDF, DOCX ou TXT</p>
+                    </span>
                     <input type="file" name="fichier" id="fichier" accept=".pdf,.docx,.doc,.txt" required>
-                </div>
+                </label>
                 <button type="submit" class="btn-analyse" id="btnConformite">
-                    <i class="fas fa-balance-scale"></i> Vérifier la conformité
+                    <i class="fas fa-scale-balanced"></i> Vérifier la conformité
                 </button>
             </form>
+            <div class="criteria" aria-label="Points contrôlés">
+                <span>Garantie de soumission</span>
+                <span>Procédure selon le montant</span>
+                <span>Pièces administratives</span>
+                <span>Délais de publication et de validité</span>
+                <span>Mentions obligatoires</span>
+            </div>
         </div>
     </div>
 
     {% if tache and tache.statut == 'EN_COURS' %}
     <div class="result-panel" id="tacheEnCours" data-tache-id="{{ tache.id }}">
         <i class="fas fa-spinner fa-spin"></i>
-        Vérification de « {{ tache.nom_fichier }} » en cours — vous pouvez changer de page, le résultat s'affichera ici à votre retour.
+        <span>Vérification de « {{ tache.nom_fichier }} » en cours. Vous pouvez changer de page : le résultat s'affichera ici à votre retour.</span>
     </div>
     <script>
     (function poll() {
@@ -47,82 +84,92 @@
     })();
     </script>
     {% elif tache and tache.statut == 'ERREUR' %}
-    <div class="result-panel" style="color: var(--danger);">
-        <i class="fas fa-exclamation-triangle"></i> {{ tache.erreur }}
+    <div class="message message-error" role="alert">
+        <i class="fas fa-circle-exclamation"></i>
+        <span>{{ tache.erreur }}</span>
     </div>
     {% endif %}
 
     {% if resultat %}
     <div class="resultats-wrapper">
-        <div class="result-summary-card">
-            <div class="result-summary-left">
-                <div class="result-marche-info">
-                    <h3>{{ nom_fichier }}</h3>
-                    <div class="result-tags">
-                        <span class="result-tag {% if resultat.verdict_global == 'conforme' %}tag-good{% else %}tag-bad{% endif %}">
-                            {% if resultat.verdict_global == 'conforme' %}CONFORME{% else %}NON CONFORME{% endif %}
-                        </span>
-                    </div>
+        <section class="result-summary-card" aria-label="Verdict">
+            <div class="verdict" style="display:flex;align-items:center;gap:18px;">
+                {% if resultat.anomalies %}
+                <span class="verdict-badge ko"><i class="fas fa-triangle-exclamation"></i></span>
+                <div>
+                    <p class="verdict-title ko">{{ resultat.anomalies|length }} non-conformité{{ resultat.anomalies|length|pluralize }}</p>
+                    <p class="verdict-file">{{ nom_fichier }}</p>
                 </div>
+                {% else %}
+                <span class="verdict-badge ok"><i class="fas fa-circle-check"></i></span>
+                <div>
+                    <p class="verdict-title ok">Aucune non-conformité relevée</p>
+                    <p class="verdict-file">{{ nom_fichier }}</p>
+                </div>
+                {% endif %}
             </div>
-        </div>
+        </section>
+
+        {% if resultat.resume %}
+        <section class="result-summary-text">
+            <h4><i class="fas fa-align-left"></i> En résumé</h4>
+            <p>{{ resultat.resume }}</p>
+        </section>
+        {% endif %}
 
         {% if resultat.anomalies %}
-        <div class="result-panel">
-            <h4><i class="fas fa-exclamation-circle"></i> Non-conformités détectées</h4>
-            {% for a in resultat.anomalies %}
-            <div class="anomaly-item" style="border-left-color: #B23A2E;">
-                <div class="anomaly-text">
-                    <span class="anomaly-type">{{ a.critere }}</span>
-                    {{ a.explication }}
-                    <br><em style="font-size: 0.78rem; color: #8895A8;">Source :
-                    {% if a.source_url %}<a href="{{ a.source_url }}" target="_blank" rel="noopener" style="color: var(--primary);">{{ a.reference_reglementaire }} <i class="fas fa-external-link-alt" style="font-size:.7em;"></i></a>{% else %}{{ a.reference_reglementaire }}{% endif %}</em>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+        <section class="result-panel">
+            <h4><i class="fas fa-scale-unbalanced"></i> Points non conformes</h4>
+            <ol class="nc-list">
+                {% for a in resultat.anomalies %}
+                <li class="nc-item">
+                    <div>
+                        <p class="nc-critere">{{ a.critere }}</p>
+                        <p class="nc-explication">{{ a.explication }}</p>
+                        {% if a.reference_reglementaire %}
+                        <p class="nc-source"><i class="fas fa-book-open"></i>
+                            {% if a.source_url %}<a href="{{ a.source_url }}" target="_blank" rel="noopener">{{ a.reference_reglementaire }}</a>{% else %}<span>{{ a.reference_reglementaire }}</span>{% endif %}
+                        </p>
+                        {% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+        </section>
         {% else %}
-        <div class="result-panel">
-            <div class="no-anomalies">
-                <i class="fas fa-check-circle"></i> Aucune non-conformité détectée par rapport aux textes réglementaires disponibles.
-            </div>
-        </div>
+        <section class="result-panel">
+            <p class="no-anomalies"><i class="fas fa-circle-check"></i> L'avis respecte les textes réglementaires disponibles dans la base pour les points contrôlés.</p>
+        </section>
         {% endif %}
     </div>
     {% endif %}
 </div>
 
 <script>
-const pdfDropzone = document.getElementById('pdfDropzone');
-const pdfInput = document.getElementById('fichier');
-pdfDropzone.addEventListener('dragover', (e) => { e.preventDefault(); pdfDropzone.classList.add('drag-over'); });
-pdfDropzone.addEventListener('dragleave', (e) => { e.preventDefault(); pdfDropzone.classList.remove('drag-over'); });
-pdfDropzone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    pdfDropzone.classList.remove('drag-over');
-    const files = e.dataTransfer.files;
-    if (files.length) {
-        pdfInput.files = files;
-        pdfDropzone.querySelector('p').textContent = `Fichier sélectionné : ${files[0].name}`;
-    }
-});
+document.addEventListener('DOMContentLoaded', function () {
+    const dropzone = document.getElementById('pdfDropzone');
+    const input = document.getElementById('fichier');
+    const label = dropzone.querySelector('p');
+    function afficherNom(f) { label.innerHTML = '<strong>Fichier choisi :</strong> ' + f.name.replace(/</g, '&lt;'); }
+    ['dragover', 'dragenter'].forEach(function (ev) {
+        dropzone.addEventListener(ev, function (e) { e.preventDefault(); dropzone.classList.add('drag-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+        dropzone.addEventListener(ev, function () { dropzone.classList.remove('drag-over'); });
+    });
+    dropzone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; afficherNom(input.files[0]); }
+    });
+    input.addEventListener('change', function () { if (this.files.length) afficherNom(this.files[0]); });
 
-// Affiche un état de chargement dès le clic sur "Vérifier la conformité".
-// Comme le formulaire s'envoie de façon classique (rechargement complet
-// de la page, pas d'AJAX), ce curseur/spinner reste visible pendant
-// toute l'analyse côté serveur : le navigateur ne quitte visuellement la
-// page qu'une fois la réponse reçue. Le bouton est désactivé pour
-// empêcher un double-envoi si l'utilisateur clique plusieurs fois.
-const formConformite = document.querySelector('form');
-const btnConformite = document.getElementById('btnConformite');
-
-formConformite.addEventListener('submit', function () {
-    if (!pdfInput.files.length) {
-        return; // laisse le navigateur afficher l'erreur "champ requis"
-    }
-    btnConformite.disabled = true;
-    btnConformite.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Vérification en cours...';
-    document.body.style.cursor = 'progress';
+    const form = document.querySelector('.upload-card form');
+    const bouton = document.getElementById('btnConformite');
+    form.addEventListener('submit', function () {
+        if (!input.files.length) return;
+        bouton.disabled = true;
+        bouton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Vérification en cours…';
+    });
 });
 </script>
 {% endblock %}

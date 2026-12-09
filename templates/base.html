@@ -1,140 +1,117 @@
-{% load static %}
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="fr">
-
-<style>
-    :root {
-        --sidebar-width: 220px; /* <- changez cette seule valeur pour rétrécir ou élargir */
-    }
-    .sidebar {
-        width: var(--sidebar-width) !important;
-    }
-    .main-content {
-        margin-left: var(--sidebar-width) !important;
-    }
-</style>
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>DAD-SCORE - {{ page_title|default:"Système d'évaluation des marchés publics" }}</title>
-    
-    <!-- Font Awesome -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title|default:"Accueil" }} · DAD-SCORE</title>
+    <meta name="theme-color" content="#0F2E24">
+
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet">
-    <!-- Chart.js -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Styles -->
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
-    
+
     {% block extra_head %}{% endblock %}
 </head>
 <body>
     <div class="app-container">
-        <!-- Barre de navigation latérale -->
-        <aside class="sidebar" id="sidebar">
+        <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
             <div class="sidebar-header">
-                <div class="logo">
-                    <i class="fas fa-gavel"></i>
-                    <span>DAD-SCORE</span>
-                </div>
-                <button class="sidebar-toggle" id="sidebarToggle" aria-label="Basculer la sidebar">
+                <a href="{% url 'dashboard:accueil' %}" class="logo" style="text-decoration:none;">
+                    <span class="logo-mark"><i class="fas fa-scale-balanced"></i></span>
+                    <span class="logo-text">
+                        <strong>DAD-SCORE</strong>
+                        <small>Marchés publics</small>
+                    </span>
+                </a>
+                <button class="sidebar-toggle" id="sidebarToggle" aria-label="Réduire ou agrandir le menu">
                     <i class="fas fa-bars"></i>
                 </button>
             </div>
-            
+
             <div class="sidebar-content">
                 <nav class="nav-menu">
                     <a href="{% url 'dashboard:accueil' %}" class="nav-item {% if active_page == 'accueil' %}active{% endif %}">
-                        <i class="fas fa-home"></i>
-                        <span>Accueil</span>
+                        <i class="fas fa-house"></i><span>Accueil</span>
                     </a>
                     <a href="{% url 'dashboard:dashboard' %}" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
-                        <i class="fas fa-chart-pie"></i>
-                        <span>Tableau de bord</span>
+                        <i class="fas fa-chart-column"></i><span>Tableau de bord</span>
+                    </a>
+
+                    <p class="nav-section-label">Contrôler un dossier</p>
+                    <a href="{% url 'dashboard:detection_anomalie' %}" class="nav-item {% if active_page == 'detection_anomalie' %}active{% endif %}">
+                        <i class="fas fa-magnifying-glass-chart"></i><span>Détection d'anomalies</span>
                     </a>
                     <a href="{% url 'dashboard:conformite' %}" class="nav-item {% if active_page == 'conformite' %}active{% endif %}">
-                        <i class="fas fa-balance-scale"></i>
-                        <span>Conformité</span>
+                        <i class="fas fa-scale-balanced"></i><span>Conformité</span>
                     </a>
-                    <a href="{% url 'dashboard:detection_anomalie' %}" class="nav-item {% if active_page == 'detection_anomalie' %}active{% endif %}">
-                        <i class="fas fa-shield-alt"></i>
-                        <span>Détection anomalies</span>
-                    </a>
+
+                    <p class="nav-section-label">S'informer</p>
                     <a href="{% url 'dashboard:chat' %}" class="nav-item {% if active_page == 'chat' %}active{% endif %}">
-                        <i class="fas fa-robot"></i>
-                        <span>Chat intelligent</span>
+                        <i class="fas fa-comments"></i><span>Assistant</span>
                     </a>
                 </nav>
             </div>
-            
+
             <div class="sidebar-footer">
                 <div class="user-info">
-                    <div class="user-avatar">
-                        <i class="fas fa-user"></i>
-                    </div>
+                    {% with nom=user.get_full_name|default:user.username %}
+                    <div class="user-avatar" aria-hidden="true">{{ nom|slice:":1"|upper }}</div>
                     <div class="user-details">
-                        <span class="user-name">{{ user.get_full_name|default:user.username }}</span>
-                        <span class="user-role">Administrateur</span>
+                        <span class="user-name">{{ nom }}</span>
+                        <span class="user-role">{% if user.is_superuser %}Administrateur{% else %}Contrôleur{% endif %}</span>
                     </div>
+                    {% endwith %}
                 </div>
                 <a href="{% url 'authentication:logout' %}" class="logout-btn">
-                    <i class="fas fa-sign-out-alt"></i>
-                    <span>Déconnexion</span>
+                    <i class="fas fa-right-from-bracket"></i><span>Se déconnecter</span>
                 </a>
             </div>
         </aside>
-        
-        <!-- Contenu principal -->
+
         <div class="main-content">
-            <!-- En-tête -->
             <header class="header">
                 <div class="header-left">
-                    <button class="header-toggle" id="headerToggle" aria-label="Basculer la sidebar">
+                    <button class="header-toggle" id="headerToggle" aria-label="Ouvrir le menu">
                         <i class="fas fa-bars"></i>
                     </button>
                     <h1>{{ page_title|default:"Tableau de bord" }}</h1>
                 </div>
                 <div class="header-right">
                     <div class="header-date">
-                        <i class="fas fa-calendar-alt"></i>
-                        <span>{{ now|date:"l d F Y" }}</span>
+                        <i class="far fa-calendar"></i>
+                        <span>{% now "l j F Y" %}</span>
                     </div>
                 </div>
             </header>
-            
-            <!-- Messages -->
+
             {% if messages %}
             <div class="messages-container">
                 {% for message in messages %}
-                <div class="message message-{{ message.tags }}">
-                    <i class="fas fa-{% if message.tags == 'success' %}check-circle{% elif message.tags == 'error' %}exclamation-circle{% else %}info-circle{% endif %}"></i>
-                    {{ message }}
-                    <button class="message-close" onclick="this.parentElement.remove()">
-                        <i class="fas fa-times"></i>
+                <div class="message message-{{ message.tags }}" role="status">
+                    <i class="fas fa-{% if message.tags == 'success' %}circle-check{% elif message.tags == 'error' %}circle-exclamation{% else %}circle-info{% endif %}"></i>
+                    <span>{{ message }}</span>
+                    <button class="message-close" onclick="this.parentElement.remove()" aria-label="Fermer">
+                        <i class="fas fa-xmark"></i>
                     </button>
                 </div>
                 {% endfor %}
             </div>
             {% endif %}
-            
-            <!-- Contenu de la page -->
+
             <main class="content">
-                {% block content %}
-                {% endblock %}
+                {% block content %}{% endblock %}
             </main>
-            
-            <!-- Pied de page -->
+
             <footer class="footer">
-                <p>&copy; 2026 DAD-SCORE - Système intelligent d'évaluation et de scoring des dossiers de Marchés Publics</p>
-                <p class="footer-version">Version 2.0</p>
+                <p>DAD-SCORE · Aide au contrôle des marchés publics du Burkina Faso</p>
+                <p>Version 2.1</p>
             </footer>
         </div>
     </div>
-    
-    <!-- JavaScript -->
+
     <script src="{% static 'js/main.js' %}"></script>
     {% block extra_scripts %}{% endblock %}
 </body>

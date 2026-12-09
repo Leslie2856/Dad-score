@@ -1,85 +1,100 @@
-{% load static %}
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DAD-SCORE - Connexion</title>
+    <title>Connexion · DAD-SCORE</title>
+    <meta name="theme-color" content="#0F2E24">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body class="login-page">
     <div class="login-container">
-        <div class="login-box">
-            <div class="login-header">
-                <div class="login-logo">
-                    <i class="fas fa-gavel"></i>
-                    <h1>DAD-SCORE</h1>
-                </div>
-                <p class="login-subtitle">Système intelligent d'évaluation des marchés publics</p>
+        <section class="login-aside" aria-label="Présentation">
+            <div class="login-brand">
+                <span class="logo-mark"><i class="fas fa-scale-balanced"></i></span>
+                <strong>DAD-SCORE</strong>
             </div>
-            
-            {% if messages %}
-            <div class="messages">
-                {% for message in messages %}
-                <div class="message message-{{ message.tags }}">
-                    <i class="fas fa-{% if message.tags == 'success' %}check-circle{% elif message.tags == 'error' %}exclamation-circle{% else %}info-circle{% endif %}"></i>
-                    {{ message }}
-                </div>
-                {% endfor %}
+
+            <div class="login-pitch">
+                <h2>Des marchés publics plus transparents, dossier par dossier.</h2>
+                <p>Analysez les résultats provisoires, vérifiez les avis au regard des textes de l'ARCOP et interrogez l'historique des marchés du Burkina Faso.</p>
+
+                <ul class="login-points">
+                    <li>
+                        <i class="fas fa-magnifying-glass-chart"></i>
+                        <div><strong>Détection d'anomalies</strong><span>Ententes, identifiants partagés, montants atypiques.</span></div>
+                    </li>
+                    <li>
+                        <i class="fas fa-scale-balanced"></i>
+                        <div><strong>Conformité réglementaire</strong><span>Garanties, seuils et délais comparés aux textes en vigueur.</span></div>
+                    </li>
+                    <li>
+                        <i class="fas fa-comments"></i>
+                        <div><strong>Assistant</strong><span>Questions sur les marchés passés et la réglementation.</span></div>
+                    </li>
+                </ul>
             </div>
-            {% endif %}
-            
-            <form method="POST" action="{% url 'authentication:login' %}" class="login-form">
-                {% csrf_token %}
-                <div class="form-group">
-                    <label for="email">
-                        <i class="fas fa-envelope"></i>
-                        Email
-                    </label>
-                    <input type="email" id="email" name="email" 
-                           placeholder="admin@gmail.com" 
-                           value="{{ email|default:'' }}" required>
+
+            <p class="login-aside-foot">Outil d'aide au contrôle · Les résultats sont à confirmer par un agent habilité.</p>
+        </section>
+
+        <main class="login-main">
+            <div class="login-box">
+                <div class="login-header">
+                    <h1>Connexion</h1>
+                    <p class="login-subtitle">Accédez à votre espace avec votre adresse email.</p>
                 </div>
-                
-                <div class="form-group">
-                    <label for="password">
-                        <i class="fas fa-lock"></i>
-                        Mot de passe
-                    </label>
-                    <div class="password-input">
-                        <input type="password" id="password" name="password" 
-                               placeholder="Votre mot de passe" required>
-                        <button type="button" class="password-toggle" onclick="togglePassword()">
-                            <i class="fas fa-eye" id="eyeIcon"></i>
-                        </button>
+
+                {% if messages %}
+                <div class="messages">
+                    {% for message in messages %}
+                    <div class="message message-{{ message.tags }}" role="status">
+                        <i class="fas fa-{% if message.tags == 'success' %}circle-check{% elif message.tags == 'error' %}circle-exclamation{% else %}circle-info{% endif %}"></i>
+                        <span>{{ message }}</span>
                     </div>
+                    {% endfor %}
                 </div>
-                
-                <button type="submit" class="btn-login">
-                    <i class="fas fa-sign-in-alt"></i>
-                    Se connecter
-                </button>
-            </form>
-            
-            <div class="login-footer">
-                <p>Contactez l'administrateur pour toute question</p>
+                {% endif %}
+
+                <form method="POST" action="{% url 'authentication:login' %}" class="login-form">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="email">Adresse email</label>
+                        <input type="email" id="email" name="email" autocomplete="username"
+                               placeholder="prenom.nom@exemple.bf" value="{{ email|default:'' }}" required autofocus>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Mot de passe</label>
+                        <div class="password-input">
+                            <input type="password" id="password" name="password" autocomplete="current-password" required>
+                            <button type="button" class="password-toggle" onclick="togglePassword()" aria-label="Afficher le mot de passe">
+                                <i class="fas fa-eye" id="eyeIcon"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-login">Se connecter</button>
+                </form>
+
+                <div class="login-footer">
+                    <p>Pas encore de compte ou mot de passe oublié ? Adressez-vous à l'administrateur de la plateforme.</p>
+                </div>
             </div>
-        </div>
+        </main>
     </div>
-    
+
     <script>
         function togglePassword() {
             const password = document.getElementById('password');
             const eyeIcon = document.getElementById('eyeIcon');
-            if (password.type === 'password') {
-                password.type = 'text';
-                eyeIcon.className = 'fas fa-eye-slash';
-            } else {
-                password.type = 'password';
-                eyeIcon.className = 'fas fa-eye';
-            }
+            const visible = password.type === 'password';
+            password.type = visible ? 'text' : 'password';
+            eyeIcon.className = visible ? 'fas fa-eye-slash' : 'fas fa-eye';
         }
     </script>
 </body>
