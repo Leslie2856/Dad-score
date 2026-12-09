@@ -8,17 +8,17 @@
 
 :root {
     /* Couleurs de base */
-    --ink: #0F2E24;            /* vert Faso profond : navigation, titres */
-    --ink-2: #16402F;
-    --green: #0B7A43;          /* action principale, faible risque */
-    --green-soft: #E4F2EA;
-    --red: #C21E2B;            /* alertes, risque élevé */
-    --red-soft: #FBE7E8;
-    --gold: #E5AE14;           /* étoile : page active, repères */
-    --gold-soft: #FBF1D3;
-    --laterite: #B4532A;       /* à vérifier, gravité moyenne */
+    --ink: #0B3B22;            /* vert Faso profond : navigation, titres */
+    --ink-2: #0F5130;
+    --green: #009E49;          /* action principale, faible risque */
+    --green-soft: #E0F4E8;
+    --red: #EF2B2D;            /* alertes, risque élevé */
+    --red-soft: #FDE6E6;
+    --gold: #FCD116;           /* étoile : page active, repères */
+    --gold-soft: #FFF6CC;
+    --laterite: #C8602F;       /* à vérifier, gravité moyenne */
     --laterite-soft: #F8E9E1;
-    --paper: #F2F4F1;          /* fond de l'application */
+    --paper: #F6F4EF;          /* fond de l'application */
     --surface: #FFFFFF;
     --line: #DCE3DE;
     --line-strong: #C3CEC7;
@@ -468,7 +468,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
     color: #fff;
 }
 .btn-primary:hover, .btn-analyse:hover, .btn-login:hover, .btn-analyser-rapide:hover {
-    background: #08633A;
+    background: #007A38;
     color: #fff;
 }
 
@@ -1194,4 +1194,177 @@ button, input, select, textarea { font: inherit; color: inherit; }
     .kpi-strip { grid-template-columns: minmax(0, 1fr); }
     .kpi + .kpi { border-left: none; border-top: 1px solid var(--line); }
     .home-figure .num { font-size: 1.4rem; }
+}
+
+
+/* ==========================================================================
+   Thème « Burkina affirmé »
+   Drapeau (rouge, vert, étoile jaune) et Faso Dan Fani bien visibles.
+   ========================================================================== */
+:root {
+    /* Faso Dan Fani : bandes tissées de largeurs variées */
+    --faso-textile:
+        repeating-linear-gradient(90deg,
+            #EF2B2D 0 10px, #1A1A1A 10px 13px, #FCD116 13px 19px, #1A1A1A 19px 22px,
+            #009E49 22px 34px, #FFFFFF 34px 36px, #009E49 36px 40px, #1A1A1A 40px 43px,
+            #EF2B2D 43px 47px, #FCD116 47px 50px, #EF2B2D 50px 60px, #1A1A1A 60px 63px);
+    --weave: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px);
+    --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 95'%3E%3Cpath fill='%23FCD116' d='M50 0l11.8 36.3H100L69.1 58.7 80.9 95 50 72.6 19.1 95 30.9 58.7 0 36.3h38.2z'/%3E%3C/svg%3E");
+}
+
+/* Menu : vert du drapeau, lisière tissée, étoile en filigrane */
+.sidebar {
+    background:
+        radial-gradient(120% 60% at 0% 100%, rgba(239,43,45,0.22), transparent 60%),
+        linear-gradient(180deg, #0B5A33 0%, #08432A 100%);
+    border-right: 6px solid transparent;
+    border-image: repeating-linear-gradient(180deg,
+        #EF2B2D 0 18px, #1A1A1A 18px 21px, #FCD116 21px 29px, #1A1A1A 29px 32px,
+        #009E49 32px 50px, #FFFFFF 50px 52px, #009E49 52px 58px, #1A1A1A 58px 61px) 1;
+}
+.sidebar::before { height: 8px; background: var(--weave), var(--faso-textile); }
+.sidebar-footer { position: relative; }
+.sidebar::after {
+    content: "";
+    position: absolute;
+    left: -40px; bottom: 110px;
+    width: 170px; height: 162px;
+    background: var(--star) center / contain no-repeat;
+    opacity: 0.07;
+    pointer-events: none;
+}
+.logo-mark { background: #EF2B2D; color: #FCD116; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.18); }
+.logo-text small { color: #CDE9D6; }
+.nav-item { color: #E2F1E7; }
+.nav-item:hover { background: rgba(255,255,255,0.10); }
+.nav-item.active { background: #FCD116; color: #0B3B22; padding-right: 30px; }
+.nav-item.active i { color: #0B3B22; }
+.nav-item.active::after { color: #EF2B2D; }
+.nav-section-label { color: #FCD116; opacity: 0.85; }
+.user-avatar { background: #FCD116; color: #0B3B22; border: none; }
+.user-role { color: #CDE9D6; }
+
+/* Bandeau tissé en haut de chaque page */
+.header { border-bottom: none; box-shadow: 0 1px 0 var(--line); }
+.header::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: -6px;
+    height: 6px;
+    background: var(--weave), var(--faso-textile);
+}
+.header-date i { color: #EF2B2D; }
+
+/* En-tête de page : bannière aux couleurs du drapeau */
+.page-header, .home-hero {
+    position: relative;
+    overflow: hidden;
+    padding: 30px 34px 34px;
+    margin: 6px 0 28px;
+    border-radius: var(--radius-lg);
+    background:
+        linear-gradient(180deg, transparent 0 calc(100% - 10px), transparent calc(100% - 10px)),
+        linear-gradient(160deg, #0B5A33 0%, #08432A 55%, #6E1416 140%);
+    color: #fff;
+    border: none;
+}
+.page-header::before, .home-hero::before {      /* lisière tissée en bas */
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 10px;
+    background: var(--weave), var(--faso-textile);
+}
+.page-header::after, .home-hero::after {        /* étoile du drapeau */
+    content: "";
+    position: absolute;
+    right: 28px; top: 50%;
+    width: 120px; height: 114px;
+    transform: translateY(-55%) rotate(-8deg);
+    background: var(--star) center / contain no-repeat;
+    opacity: 0.9;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.25));
+}
+.page-header h2, .home-hero h2, .page-title h2 { color: #fff; }
+.page-description, .home-hero p { color: #D6ECDE; position: relative; z-index: 1; max-width: 70ch; }
+.page-header > *, .home-hero > * { position: relative; z-index: 1; }
+.page-title, .page-header .page-description { padding-right: 150px; }
+.home-hero > div:first-child { padding-right: 20px; }
+.home-hero { grid-template-columns: minmax(0, 1fr) auto; padding-right: 180px; }
+.home-figures { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.22); backdrop-filter: blur(2px); }
+.home-figure + .home-figure { border-left-color: rgba(255,255,255,0.22); }
+.home-figure .num { color: #FCD116; }
+.home-figure span:last-child { color: #E2F1E7; }
+
+/* Indicateurs : chaque carte porte une couleur du drapeau */
+.kpi-strip { border: none; background: transparent; gap: 14px; overflow: visible; }
+.kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    border-top: 5px solid #009E49;
+}
+.kpi + .kpi { border-left: 1px solid var(--line); }
+.kpi:nth-child(2) { border-top-color: #FCD116; }
+.kpi:nth-child(3) { border-top-color: #EF2B2D; }
+.kpi:nth-child(4) { border-top-color: #1A1A1A; }
+.kpi:nth-child(n+3) { border-top-width: 5px; }
+
+/* Titres de panneaux : pastille aux couleurs */
+.panel-title i, .result-panel h4 i, .chart-card h4 i, .recent-analyses h4 i,
+.result-summary-text h4 i {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: inline-grid; place-items: center;
+    background: var(--green-soft); color: #007A38; font-size: 0.85rem;
+}
+.chart-card, .recent-analyses, .result-panel, .panel, .upload-card, .result-summary-text { box-shadow: 0 2px 0 rgba(11,59,34,0.05); }
+
+/* Accueil : actions avec lisière colorée */
+.home-action { border-left: 5px solid #009E49; }
+.home-action:nth-child(1) { border-left-color: #EF2B2D; }
+.home-action:nth-child(3) { border-left-color: #FCD116; }
+.home-action:nth-child(4) { border-left-color: #1A1A1A; }
+.home-action-icon.gold { background: #FFF6CC; color: #9A7A00; }
+
+/* Zone d'import */
+.upload-dropzone { border-color: #9BCFAF; background: #F3FAF5; }
+.upload-dropzone > i { background: #009E49; color: #fff; border: none; }
+
+/* Connexion : grand tissu Faso Dan Fani */
+.login-aside {
+    background:
+        linear-gradient(90deg, rgba(8,67,42,0.97) 0%, rgba(8,67,42,0.95) 58%, rgba(8,67,42,0.35) 78%, rgba(8,67,42,0.05) 100%),
+        var(--weave),
+        repeating-linear-gradient(90deg,
+            #EF2B2D 0 26px, #1A1A1A 26px 32px, #FCD116 32px 46px, #1A1A1A 46px 52px,
+            #009E49 52px 84px, #FFFFFF 84px 88px, #009E49 88px 98px, #1A1A1A 98px 104px,
+            #EF2B2D 104px 114px, #FCD116 114px 120px, #EF2B2D 120px 146px);
+}
+.login-aside::before { width: 14px; background: var(--weave), repeating-linear-gradient(180deg, #EF2B2D 0 26px, #1A1A1A 26px 30px, #FCD116 30px 44px, #1A1A1A 44px 48px, #009E49 48px 78px, #1A1A1A 78px 82px); }
+.login-aside::after {
+    background: var(--star) center / contain no-repeat;
+    inset: auto 7% 9% auto;
+    width: 150px; height: 143px;
+    opacity: 0.95;
+    filter: drop-shadow(0 8px 20px rgba(0,0,0,0.3));
+}
+.login-brand .logo-mark { background: #EF2B2D; color: #FCD116; }
+.login-points i { background: #FCD116; color: #0B3B22; }
+.login-pitch h2 { color: #fff; }
+.login-main { background: linear-gradient(180deg, #FFFFFF, #F6F4EF); position: relative; }
+.login-main::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px;
+    background: var(--weave), var(--faso-textile);
+}
+
+/* Assistant */
+.message-ai .message-avatar { background: #EF2B2D; color: #FCD116; }
+.message-user .message-text { background: #0B5A33; }
+
+@media (max-width: 768px) {
+    .page-header, .home-hero { padding: 22px 20px 28px; }
+    .page-header::after, .home-hero::after { width: 64px; height: 61px; right: 14px; top: 18px; transform: rotate(-8deg); opacity: 0.6; }
+    .page-title, .page-header .page-description { padding-right: 0; }
+    .home-hero { padding-right: 20px; }
+    .sidebar { border-right-width: 0; }
 }
