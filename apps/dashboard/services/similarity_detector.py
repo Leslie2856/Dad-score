@@ -13,6 +13,22 @@ SEUIL_COLLUSION_ECART_TYPE = 0.03
 SEUIL_MIN_SOUMISSIONNAIRES_COLLUSION = 3
 
 
+def _norm_entite(e: str) -> str:
+    """« PÉDIATRIQUE » = « PEDIATRIQUE », tirets/apostrophes/espaces ignorés."""
+    import re
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(e or '')).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', ' ', t).strip()
+
+
+def _autres_marches_meme_entite(marche: Marche) -> list:
+    cible = _norm_entite(marche.entite)
+    if not cible:
+        return []
+    return [mid for mid, ent in Marche.objects.exclude(id=marche.id).values_list('id', 'entite')
+            if _norm_entite(ent) == cible]
+
+
 def _famille_procedure(p: str) -> str:
     """Regroupe les libellés d'une même procédure : « Demande de prix »,
     « Demande de prix à commandes », « Avis de demande de prix (Rectificatif) »…"""
@@ -30,8 +46,8 @@ def _montants_comparables(marche: Marche):
     la même famille de procédure ; à défaut, tous les marchés de l'entité."""
     qs = list(Soumission.objects.filter(
         est_attributaire=True,
-        lot__marche__entite__iexact=marche.entite,
-    ).exclude(lot__marche_id=marche.id).select_related('lot__marche'))
+        lot__marche_id__in=_autres_marches_meme_entite(marche),
+    ).select_related('lot__marche'))
     famille = _famille_procedure(marche.type_procedure)
     meme_famille = [s.montant_moyen for s in qs
                     if s.montant_moyen and _famille_procedure(s.lot.marche.type_procedure) == famille]
@@ -150,13 +166,14 @@ def _detect_cover_bidding(marche: Marche) -> list:
 
 def _detect_rotation_attributaires(marche: Marche) -> list:
     anomalies = []
-    total = Marche.objects.filter(entite=marche.entite).exclude(id=marche.id).count()
+    autres = _autres_marches_meme_entite(marche)
+    total = len(autres)
     if total < 3:
         return anomalies
 
     attributaires = Soumission.objects.filter(
-        est_attributaire=True, lot__marche__entite=marche.entite
-    ).exclude(lot__marche_id=marche.id).values_list('nom', flat=True)
+        est_attributaire=True, lot__marche_id__in=autres
+    ).values_list('nom', flat=True)
 
     compte = {}
     for nom in attributaires:

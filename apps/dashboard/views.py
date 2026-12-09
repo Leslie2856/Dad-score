@@ -615,8 +615,31 @@ def _fusionner_anomalies(*listes):
             vues.add(cle)
             a['gravite'] = str(a.get('gravite') or 'moyenne').lower().replace('é', 'e')
             resultat.append(a)
+    resultat = _sans_doublons_ia(resultat)
     resultat.sort(key=lambda a: ordre.get(a['gravite'], 1))
     return resultat
+
+
+# Natures vérifiées par calcul : une anomalie de l'analyse IA sur la même nature est un doublon
+# (et parfois une erreur de lecture du document) quand le calcul a déjà tranché.
+_NATURES_CALCULEES = (
+    'Identifiants partagés (IFU, RCCM, téléphone)',
+    'Offres de couverture',
+    'Montant atypique',
+)
+
+
+def _sans_doublons_ia(anomalies):
+    calculees = {_categorie_anomalie(a) for a in anomalies
+                 if str(a.get('type') or '').lower() in ('collusion', 'statistique')}
+    garder = []
+    for a in anomalies:
+        est_ia = str(a.get('type') or 'ia').lower() in ('ia', 'rag')
+        nature = _categorie_anomalie(a)
+        if est_ia and nature in _NATURES_CALCULEES and nature in calculees:
+            continue
+        garder.append(a)
+    return garder
 
 
 _LIBELLES_TYPE = {

@@ -26,7 +26,7 @@ def index_documents(collection_name, ids, texts, metadatas):
     collection.upsert(ids=ids, embeddings=embeddings, documents=texts, metadatas=metadatas)
 
 
-def query_collection(collection_name, query_text, n_results=5, embed_fn=None):
+def query_collection(collection_name, query_text, n_results=5, embed_fn=None, where=None):
     collection = get_collection(collection_name)
     if collection.count() == 0:
         return []
@@ -34,10 +34,10 @@ def query_collection(collection_name, query_text, n_results=5, embed_fn=None):
         query_embedding = embed_fn(query_text)
     else:
         query_embedding = embeddings_service.embed(query_text)
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=min(n_results, collection.count()),
-    )
+    params = {"query_embeddings": [query_embedding], "n_results": min(n_results, collection.count())}
+    if where:
+        params["where"] = where
+    results = collection.query(**params)
     ids = results.get("ids", [[]])[0]
     docs = results.get("documents", [[]])[0]
     metas = results.get("metadatas", [[]])[0]

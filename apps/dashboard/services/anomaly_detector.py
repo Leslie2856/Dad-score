@@ -10,6 +10,13 @@ logger = logging.getLogger(__name__)
 
 ANOMALY_SYSTEM_PROMPT = """Tu es un expert en audit des marchés publics du Burkina Faso.
 
+RÉPARTITION DU TRAVAIL (important) : DAD-SCORE vérifie déjà par calcul, à partir des données
+extraites, (1) les IFU, RCCM, numéros de téléphone et représentants partagés entre soumissionnaires,
+(2) les offres de couverture (écarts réguliers entre offres), (3) les montants atypiques par rapport
+aux marchés passés, (4) la concentration des attributaires d'une entité. NE SIGNALE PAS ces quatre
+points : ils seraient en double. Concentre-toi sur le reste : motifs de rejet, cohérence des montants
+lus/corrigés, procédure et seuils, délais, garanties, découpage, mentions du document, etc.
+
 STRUCTURE DES DOCUMENTS DE RÉSULTATS PROVISOIRES (important) :
 - Un appel d'offre est souvent découpé en plusieurs LOTS distincts (colonne "N° lot").
 - Un même soumissionnaire peut légitimement soumissionner sur PLUSIEURS lots différents,

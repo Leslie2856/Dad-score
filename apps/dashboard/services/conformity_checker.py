@@ -60,6 +60,7 @@ MORCEAUX_SUIVANTS = 1              # morceaux ajoutés après chaque extrait tro
 
 REQUETES_CRITERES = [
     "montant garantie de soumission pourcentage taux du marché",
+    "garantie de soumission comprise entre un pour cent et trois pour cent du montant prévisionnel",
     "seuils de procédure de passation demande de cotation demande de prix appel d'offres selon montant",
     "pièces administratives exigées des soumissionnaires marchés publics",
     "délais de publication dépôt des offres et validité des offres marchés publics",
@@ -67,14 +68,44 @@ REQUETES_CRITERES = [
 ]
 
 
+# Textes en vigueur cherchés en priorité (repérés par leur numéro dans le nom du fichier)
+TEXTES_PRIORITAIRES = ("2024-1748",)
+
+
+def _fichiers_prioritaires() -> list:
+    global _CACHE_PRIORITAIRES
+    if _CACHE_PRIORITAIRES is None:
+        try:
+            from .vector_store import get_collection
+            metas = get_collection(REGLEMENTATION_COLLECTION).get(include=["metadatas"]).get("metadatas") or []
+            noms = {m.get("filename") for m in metas if m and m.get("filename")}
+            _CACHE_PRIORITAIRES = sorted(f for f in noms if any(t in f for t in TEXTES_PRIORITAIRES))
+        except Exception as e:
+            logger.warning(f"Textes prioritaires introuvables : {e}")
+            _CACHE_PRIORITAIRES = []
+    return _CACHE_PRIORITAIRES
+
+
+_CACHE_PRIORITAIRES = None
+
+
 def _collect_hits(n_par_requete: int = 3) -> list:
     vus = set()
     hits_dedupliques = []
+    prioritaires = _fichiers_prioritaires()
     for requete in REQUETES_CRITERES:
+        hits = []
         try:
-            hits = query_collection(REGLEMENTATION_COLLECTION, requete, n_results=n_par_requete, embed_fn=embed_query_bge)
+            hits += query_collection(REGLEMENTATION_COLLECTION, requete, n_results=n_par_requete, embed_fn=embed_query_bge)
         except Exception as e:
             logger.error(f"Erreur récupération réglementation pour '{requete}': {e}")
+        for f in prioritaires:
+            try:
+                hits += query_collection(REGLEMENTATION_COLLECTION, requete, n_results=2,
+                                         embed_fn=embed_query_bge, where={"filename": f})
+            except Exception as e:
+                logger.warning(f"Recherche dans {f} impossible : {e}")
+        if not hits:
             continue
         for h in hits:
             meta = h.get("metadata", {})
@@ -138,13 +169,20 @@ def _passages_complets(hits: list) -> list:
             prec = n
         if suite:
             passages.append({"filename": nom, "text": _fusionner(suite)})
+    # Les textes en vigueur passent en premier, pour ne jamais être coupés par la limite de taille
+    passages.sort(key=lambda p: 0 if any(t in p["filename"] for t in TEXTES_PRIORITAIRES) else 1)
     gardes = []
     for p in passages:
         if total + len(p["text"]) > LONGUEUR_MAX_CONTEXTE:
             break
         gardes.append(p)
         total += len(p["text"])
+    global _DERNIERS_MORCEAUX
+    _DERNIERS_MORCEAUX = {f: m for f, m in par_fichier.items() if not isinstance(f, tuple)}
     return gardes
+
+
+_DERNIERS_MORCEAUX = {}
 
 
 def _fusionner(morceaux: list) -> str:
@@ -195,7 +233,7 @@ Vérifie la conformité de cet avis. Ne liste QUE les vraies non-conformités tr
     parsed['reglementation_trouvee'] = True
 
     parsed.pop('analyse', None)  # raisonnement interne du modèle, jamais affiché
-    _lier_references(parsed.get('anomalies') or [], hits)
+    _lier_references(parsed.get('anomalies') or [], hits, _DERNIERS_MORCEAUX)
     return nettoyer_resultat(parsed)
 
 
@@ -257,8 +295,9 @@ def _parse_json_response(raw: str) -> dict:
         return {'anomalies': [], 'resume': raw[:500], 'error': 'Réponse du modèle non parsable en JSON'}
 
 
-def _lier_references(anomalies: list, hits: list) -> None:
-    """Associe chaque « reference_reglementaire » au texte indexé correspondant (lien cliquable)."""
+def _lier_references(anomalies: list, hits: list, morceaux: dict = None) -> None:
+    """Associe chaque « reference_reglementaire » au texte indexé correspondant, et le lien
+    s'ouvre sur le passage qui contient l'article cité (pas seulement sur le bon fichier)."""
     import difflib
     import re
     from .source_links import source_url
@@ -267,21 +306,23 @@ def _lier_references(anomalies: list, hits: list) -> None:
         t = re.sub(r"\.(pdf|docx|txt)$", "", str(t or ""), flags=re.I)
         return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
 
-    fichiers = {}
+    morceaux = dict(morceaux or {})
     for h in hits:
         meta = h.get("metadata") or {}
-        f = meta.get("filename")
-        if f and f not in fichiers:
-            fichiers[f] = meta.get("chunk_id")
+        f, n = meta.get("filename"), meta.get("chunk_id")
+        if f and n is not None:
+            morceaux.setdefault(f, {}).setdefault(int(n), h.get("text", ""))
+
     for a in anomalies:
         if not isinstance(a, dict):
             continue
-        ref = norm(a.get("reference_reglementaire"))
+        ref_brut = str(a.get("reference_reglementaire") or "")
+        ref = norm(ref_brut)
         if not ref:
             continue
         nums = set(re.findall(r"\d{4} \d{2,5}", ref))
         meilleur, score = None, 0.0
-        for f in fichiers:
+        for f in morceaux:
             nf = norm(f)
             s = difflib.SequenceMatcher(None, ref[:120], nf[:120]).ratio()
             if nums and any(n in nf for n in nums):
@@ -290,6 +331,28 @@ def _lier_references(anomalies: list, hits: list) -> None:
                 s += 0.5
             if s > score:
                 meilleur, score = f, s
-        if meilleur and score >= 0.55:
-            a["source_url"] = source_url({"kind": "reglementation", "file": meilleur,
-                                          "chunk": fichiers[meilleur]})
+        if not meilleur or score < 0.55:
+            continue
+        a["source_url"] = source_url({"kind": "reglementation", "file": meilleur,
+                                      "chunk": _morceau_de_l_article(ref_brut, a, morceaux[meilleur])})
+
+
+def _morceau_de_l_article(reference: str, anomalie: dict, morceaux: dict):
+    """Choisit le morceau du texte où commence l'article cité (« Article 6 »).
+    À défaut, le morceau le plus proche de l'explication."""
+    import re
+    if not morceaux:
+        return None
+    m = re.search(r"art(?:icle|\.)?\s*(\d+)", reference, re.I) or \
+        re.search(r"art(?:icle|\.)?\s*(\d+)", str(anomalie.get("explication") or ""), re.I)
+    if m:
+        num = m.group(1)
+        # d'abord le titre de l'article (« Article 6 : »), sinon toute mention « Article 6 »
+        for motif in (re.compile(r"(^|\n|\s)Article\s*" + num + r"\s*[:.\-–]", re.I),
+                      re.compile(r"(^|\n)\s*Article\s*" + num + r"\b(?!\s*\d)"),
+                      re.compile(r"\bArticle\s*" + num + r"\b(?!\s*\d)", re.I)):
+            for n in sorted(morceaux):
+                if motif.search(morceaux[n] or ""):
+                    return n
+    mots = set(re.findall(r"\w{5,}", str(anomalie.get("explication") or "").lower()))
+    return max(morceaux, key=lambda n: len(mots & set(re.findall(r"\w{5,}", (morceaux[n] or "").lower()))))
