@@ -85,36 +85,6 @@
     </header>
 
     {% if nb_resultats %}
-    <section class="kpi-strip" aria-label="Indicateurs de détection">
-        <div class="kpi reveal">
-            <span class="kpi-icon"><i class="fas fa-folder-open"></i></span>
-            <span class="kpi-label">Marchés analysés</span>
-            <span class="kpi-value"><span data-count="{{ statistiques.marches_analyses }}">{{ statistiques.marches_analyses }}</span><small>sur {{ statistiques.total_marches }} en base</small></span>
-            <div class="kpi-meter" title="{{ statistiques.pourcentage_analyse|floatformat:0 }} % de la base analysée"><span class="grow-w" style="width: {{ statistiques.pourcentage_analyse|stringformat:".1f" }}%;"></span></div>
-        </div>
-        <div class="kpi reveal">
-            <span class="kpi-icon"><i class="fas fa-gauge-high"></i></span>
-            <span class="kpi-label">Score moyen</span>
-            <span class="kpi-value"><span data-count="{{ statistiques.score_moyen|floatformat:0 }}">{{ statistiques.score_moyen|floatformat:0 }}</span><small>/ 100</small></span>
-            {% if statistiques.niveau_moyen == 'faible' %}<span class="tag tag-low">Faible risque</span>
-            {% elif statistiques.niveau_moyen == 'moyen' %}<span class="tag tag-mid">À vérifier</span>
-            {% elif statistiques.niveau_moyen == 'eleve' %}<span class="tag tag-high">Risque élevé</span>
-            {% else %}<span class="tag tag-neutral">Aucune donnée</span>{% endif %}
-        </div>
-        <div class="kpi reveal {% if statistiques.nb_faible %}is-alert{% endif %}">
-            <span class="kpi-icon alert"><i class="fas fa-triangle-exclamation"></i></span>
-            <span class="kpi-label">Marchés à risque élevé</span>
-            <span class="kpi-value"><span data-count="{{ statistiques.nb_faible }}">{{ statistiques.nb_faible }}</span></span>
-            <span class="tag tag-neutral">score inférieur à 40</span>
-        </div>
-        <div class="kpi reveal">
-            <span class="kpi-icon"><i class="fas fa-clone"></i></span>
-            <span class="kpi-label">Marchés similaires retrouvés</span>
-            <span class="kpi-value"><span>{{ similaires.moyenne|floatformat:"-1" }}</span><small>par analyse</small></span>
-            <span class="tag tag-neutral">{% if similaires.meilleure %}{{ similaires.meilleure }} % de ressemblance en moyenne{% else %}aucune donnée{% endif %}</span>
-        </div>
-    </section>
-
     <div class="dash-grid">
         <section class="chart-card reveal">
             <h4><i class="fas fa-chart-simple"></i> Répartition des scores</h4>
