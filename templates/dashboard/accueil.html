@@ -3,35 +3,91 @@
 
 {% block content %}
 <div class="page-container">
-    <section class="welcome" aria-labelledby="welcome-title">
-        <div class="welcome-main">
-            <p class="welcome-date">{{ aujourdhui|date:"l j F Y"|capfirst }}</p>
-            <h2 id="welcome-title">{{ salutation }} {{ user.first_name|default:user.username }}</h2>
-            <p class="welcome-line">
-                {% if analyses_semaine %}
-                    {{ analyses_semaine }} analyse{{ analyses_semaine|pluralize }} cette semaine
-                    {% if ecart_semaine > 0 %}<span class="welcome-trend up"><i class="fas fa-arrow-trend-up"></i> {{ ecart_semaine }} de plus que la semaine dernière</span>
-                    {% elif ecart_semaine < 0 %}<span class="welcome-trend"><i class="fas fa-arrow-trend-down"></i> moins que la semaine dernière</span>{% endif %}
-                {% else %}
-                    Aucune analyse cette semaine. Importez un document pour commencer.
-                {% endif %}
-            </p>
+    <section class="hero-carousel" aria-roledescription="carrousel" aria-label="À la une">
+        <div class="hero-track">
 
-            {% for t in taches_en_cours %}
-            <a class="welcome-task" href="{% if t.type_tache == 'CONFORMITE' %}{% url 'dashboard:conformite' %}{% else %}{% url 'dashboard:detection_anomalie' %}{% endif %}?tache={{ t.id }}">
-                <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
-                <span>Analyse en cours : <strong>{{ t.nom_fichier|truncatechars:40 }}</strong></span>
-                <span class="welcome-task-go">Suivre</span>
-            </a>
-            {% endfor %}
+            <article class="welcome hero-slide is-active" aria-roledescription="diapositive" aria-label="1 sur {% if marches_analyses %}5{% else %}3{% endif %}">
+                <div class="welcome-main">
+                    <p class="welcome-date">{{ aujourdhui|date:"l j F Y"|capfirst }}</p>
+                    <h2>{{ salutation }} {{ user.first_name|default:user.username }}</h2>
+                    <p class="welcome-line">
+                        {% if analyses_semaine %}
+                            {{ analyses_semaine }} analyse{{ analyses_semaine|pluralize }} cette semaine
+                            {% if ecart_semaine > 0 %}<span class="welcome-trend up"><i class="fas fa-arrow-trend-up"></i> {{ ecart_semaine }} de plus que la semaine dernière</span>
+                            {% elif ecart_semaine < 0 %}<span class="welcome-trend"><i class="fas fa-arrow-trend-down"></i> moins que la semaine dernière</span>{% endif %}
+                        {% else %}
+                            Aucune analyse cette semaine. Importez un document pour commencer.
+                        {% endif %}
+                    </p>
+                    {% for t in taches_en_cours %}
+                    <a class="welcome-task" href="{% if t.type_tache == 'CONFORMITE' %}{% url 'dashboard:conformite' %}{% else %}{% url 'dashboard:detection_anomalie' %}{% endif %}?tache={{ t.id }}">
+                        <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+                        <span>Analyse en cours : <strong>{{ t.nom_fichier|truncatechars:40 }}</strong></span>
+                        <span class="welcome-task-go">Suivre</span>
+                    </a>
+                    {% endfor %}
+                    <dl class="welcome-figures">
+                        <div><dt>marchés en base</dt><dd data-count="{{ total_marches }}">{{ total_marches }}</dd></div>
+                        <div><dt>marchés analysés</dt><dd data-count="{{ marches_analyses }}">{{ marches_analyses }}</dd></div>
+                        <div><dt>conversations</dt><dd data-count="{{ conversations }}">{{ conversations }}</dd></div>
+                    </dl>
+                </div>
+                <img class="welcome-mark" src="{% static 'img/logo-dadscore-mark.png' %}" alt="" aria-hidden="true">
+            </article>
 
-            <dl class="welcome-figures">
-                <div><dt>marchés en base</dt><dd data-count="{{ total_marches }}">{{ total_marches }}</dd></div>
-                <div><dt>marchés analysés</dt><dd data-count="{{ marches_analyses }}">{{ marches_analyses }}</dd></div>
-                <div><dt>conversations</dt><dd data-count="{{ conversations }}">{{ conversations }}</dd></div>
-            </dl>
+            {% if marches_analyses %}
+            <article class="welcome hero-slide slide-risk" aria-roledescription="diapositive" aria-label="2 sur 5" aria-hidden="true">
+                <div class="welcome-main">
+                    <p class="welcome-date">À surveiller</p>
+                    <h2>{{ risque.eleve }} marché{{ risque.eleve|pluralize }} à risque élevé</h2>
+                    <p class="welcome-line">Soit {% widthratio risque.eleve marches_analyses 100 %} % des {{ marches_analyses }} marchés analysés ont un score inférieur à 40. Ce sont les dossiers à examiner en priorité.</p>
+                    <a class="hero-cta" href="{% url 'dashboard:dashboard' %}?risque=eleve">Voir ces marchés <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="hero-figure risk" aria-hidden="true">
+                    <span>{{ risque.eleve }}</span><small>sur {{ marches_analyses }}</small>
+                </div>
+            </article>
+
+            {% if entite_signalee %}
+            <article class="welcome hero-slide" aria-roledescription="diapositive" aria-label="3 sur 5" aria-hidden="true">
+                <div class="welcome-main">
+                    <p class="welcome-date">Entité la plus signalée</p>
+                    <h2 class="hero-long">{{ entite_signalee.0|truncatechars:60 }}</h2>
+                    <p class="welcome-line">{{ entite_signalee.1 }} anomalie{{ entite_signalee.1|pluralize }} relevée{{ entite_signalee.1|pluralize }} sur ses marchés analysés.</p>
+                    <a class="hero-cta" href="{% url 'dashboard:dashboard' %}?entite={{ entite_signalee.0|urlencode }}">Voir ses marchés <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="hero-figure" aria-hidden="true"><i class="fas fa-building-columns"></i></div>
+            </article>
+            {% endif %}
+            {% endif %}
+
+            <article class="welcome hero-slide" aria-roledescription="diapositive" aria-hidden="true">
+                <div class="welcome-main">
+                    <p class="welcome-date">Historique</p>
+                    <h2>Retrouvez toutes vos analyses</h2>
+                    <p class="welcome-line">Chaque document analysé est conservé avec son résultat. Rouvrez une ancienne analyse en un clic, sans relancer le traitement.</p>
+                    <a class="hero-cta" href="{% url 'dashboard:historique' %}">Ouvrir l'historique <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="hero-figure" aria-hidden="true"><i class="fas fa-clock-rotate-left"></i></div>
+            </article>
+
+            <article class="welcome hero-slide" aria-roledescription="diapositive" aria-hidden="true">
+                <div class="welcome-main">
+                    <p class="welcome-date">Assistant</p>
+                    <h2>Une question sur un marché ou un texte ?</h2>
+                    <p class="welcome-line">Demandez qui a remporté un marché, ce que dit un article de décret ou quels marchés une entité a passés. L'assistant cherche dans la base et les textes réglementaires.</p>
+                    <a class="hero-cta" href="{% url 'dashboard:chat' %}?nouvelle=1">Poser une question <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="hero-figure" aria-hidden="true"><i class="fas fa-comments"></i></div>
+            </article>
         </div>
-        <img class="welcome-mark" src="{% static 'img/logo-dadscore-mark.png' %}" alt="" aria-hidden="true">
+
+        <div class="hero-controls">
+            <button type="button" class="hero-arrow" data-dir="-1" aria-label="Diapositive précédente"><i class="fas fa-chevron-left"></i></button>
+            <div class="hero-dots" role="group" aria-label="Choisir une diapositive"></div>
+            <button type="button" class="hero-arrow" data-dir="1" aria-label="Diapositive suivante"><i class="fas fa-chevron-right"></i></button>
+            <button type="button" class="hero-pause" aria-label="Mettre en pause le défilement"><i class="fas fa-pause"></i></button>
+        </div>
     </section>
 
     <nav class="quick-actions" aria-label="Que voulez-vous faire ?">
@@ -103,6 +159,80 @@
     </div>
 </div>
 
+<script>
+(function () {
+    var root = document.querySelector('.hero-carousel');
+    if (!root) return;
+    var slides = Array.prototype.slice.call(root.querySelectorAll('.hero-slide'));
+    var dots = root.querySelector('.hero-dots');
+    var pauseBtn = root.querySelector('.hero-pause');
+    var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var i = 0, timer = null, enPause = reduit, survol = false, DUREE = 7000;
+
+    slides.forEach(function (s, n) {
+        s.setAttribute('aria-label', (n + 1) + ' sur ' + slides.length);
+        var d = document.createElement('button');
+        d.type = 'button';
+        d.className = 'hero-dot' + (n === 0 ? ' is-active' : '');
+        d.setAttribute('aria-label', 'Diapositive ' + (n + 1));
+        d.addEventListener('click', function () { aller(n); relancer(); });
+        dots.appendChild(d);
+    });
+    if (slides.length < 2) { root.querySelector('.hero-controls').hidden = true; return; }
+
+    function aller(n) {
+        i = (n + slides.length) % slides.length;
+        slides.forEach(function (s, k) {
+            var actif = k === i;
+            s.classList.toggle('is-active', actif);
+            s.setAttribute('aria-hidden', actif ? 'false' : 'true');
+            s.querySelectorAll('a, button').forEach(function (el) { el.tabIndex = actif ? 0 : -1; });
+        });
+        dots.querySelectorAll('.hero-dot').forEach(function (d, k) {
+            d.classList.toggle('is-active', k === i);
+            d.setAttribute('aria-current', k === i ? 'true' : 'false');
+        });
+        root.style.setProperty('--hero-progress', '0');
+    }
+    function relancer() {
+        clearInterval(timer);
+        root.classList.remove('is-running');
+        void root.offsetWidth;
+        if (enPause || survol) return;
+        root.classList.add('is-running');
+        timer = setInterval(function () {
+            aller(i + 1);
+            root.classList.remove('is-running'); void root.offsetWidth; root.classList.add('is-running');
+        }, DUREE);
+    }
+    root.querySelectorAll('.hero-arrow').forEach(function (b) {
+        b.addEventListener('click', function () { aller(i + parseInt(b.dataset.dir, 10)); relancer(); });
+    });
+    pauseBtn.addEventListener('click', function () {
+        enPause = !enPause;
+        pauseBtn.innerHTML = enPause ? '<i class="fas fa-play"></i>' : '<i class="fas fa-pause"></i>';
+        pauseBtn.setAttribute('aria-label', enPause ? 'Reprendre le défilement' : 'Mettre en pause le défilement');
+        relancer();
+    });
+    if (reduit) { pauseBtn.innerHTML = '<i class="fas fa-play"></i>'; pauseBtn.setAttribute('aria-label', 'Reprendre le défilement'); }
+    root.addEventListener('mouseenter', function () { survol = true; relancer(); });
+    root.addEventListener('mouseleave', function () { survol = false; relancer(); });
+    root.addEventListener('focusin', function () { survol = true; relancer(); });
+    root.addEventListener('focusout', function () { survol = false; relancer(); });
+
+    var x0 = null;
+    root.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+    root.addEventListener('touchend', function (e) {
+        if (x0 === null) return;
+        var dx = e.changedTouches[0].clientX - x0;
+        if (Math.abs(dx) > 40) { aller(i + (dx < 0 ? 1 : -1)); relancer(); }
+        x0 = null;
+    });
+
+    aller(0);
+    relancer();
+})();
+</script>
 <script>
 (function () {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
