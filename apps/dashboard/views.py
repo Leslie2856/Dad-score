@@ -260,6 +260,9 @@ _CATEGORIES_ANOMALIES = [
 ]
 
 
+# Natures non affichées dans le graphique « Anomalies relevées par nature »
+_NATURES_MASQUEES = ('Document incomplet', 'Délais', 'Découpage des marchés')
+
 _EXPLICATIONS_ANOMALIES = {
     'Identifiants partagés (IFU, RCCM, téléphone)': "Plusieurs entreprises ont le même IFU, RCCM ou numéro de téléphone : elles appartiennent peut-être à la même personne et la concurrence serait fictive.",
     'Offres de couverture': "Les offres perdantes sont échelonnées avec un écart presque régulier : elles semblent déposées pour la forme, afin de laisser gagner une entreprise choisie à l'avance.",
@@ -360,6 +363,8 @@ def dashboard_view(request):
         for a in anomalies:
             par_type[_categorie_anomalie(a)] += 1
     top_entites = par_entite.most_common(6)
+    for cache in _NATURES_MASQUEES:
+        par_type.pop(cache, None)
     par_type = Counter(dict(par_type.most_common(9)))
     max_entite = top_entites[0][1] if top_entites else 1
     types_anomalies = par_type.most_common()
