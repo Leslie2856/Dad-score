@@ -115,16 +115,17 @@
 
     </div>
 
-    <div class="dash-grid">
+    <div class="dash-grid grid-top">
         <section class="chart-card reveal">
             <h4><i class="fas fa-tags"></i> Anomalies relevées par nature</h4>
             <p class="panel-sub">Nombre d'anomalies relevées sur les marchés analysés, selon leur nature.</p>
             {% if types_anomalies %}
             <ul class="hbar-list">
-                {% for t, n, w in types_anomalies %}
+                {% for t, n, w, expl in types_anomalies %}
                 <li>
                     <div class="hbar-head"><span>{{ t }}</span><strong>{{ n }}</strong></div>
                     <div class="hbar-track green"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
+                    {% if expl %}<p class="hbar-expl">{{ expl }}</p>{% endif %}
                 </li>
                 {% endfor %}
             </ul>

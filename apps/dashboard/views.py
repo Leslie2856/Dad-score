@@ -260,6 +260,22 @@ _CATEGORIES_ANOMALIES = [
 ]
 
 
+_EXPLICATIONS_ANOMALIES = {
+    'Identifiants partagés (IFU, RCCM, téléphone)': "Plusieurs entreprises ont le même IFU, RCCM ou numéro de téléphone : elles appartiennent peut-être à la même personne et la concurrence serait fictive.",
+    'Offres de couverture': "Les offres perdantes sont échelonnées avec un écart presque régulier : elles semblent déposées pour la forme, afin de laisser gagner une entreprise choisie à l'avance.",
+    'Rotation / concentration des attributaires': "La même entreprise remporte la moitié ou plus des marchés d'une entité, ou les entreprises gagnent chacune à leur tour : partage possible des marchés.",
+    'Découpage des marchés': "Un même besoin est divisé en plusieurs petits marchés, souvent pour rester sous les seuils et éviter une procédure plus ouverte.",
+    'Soumissionnaire unique / peu de concurrence': "Une seule offre ou très peu d'offres reçues : le prix n'a pas été mis en concurrence.",
+    'Entente / collusion': "Signes d'accord entre soumissionnaires relevés par l'analyse, sans entrer dans une catégorie plus précise.",
+    'Montant atypique': "Le montant d'une offre s'écarte d'au moins 35 % de la médiane des marchés comparables en base : surfacturation ou offre anormalement basse.",
+    'Garanties': "Garantie de soumission ou de bonne exécution absente, ou hors des taux fixés par la réglementation.",
+    'Délais': "Délai de publication, de dépôt ou de validité des offres non conforme ou incohérent.",
+    'Seuils et procédure': "Mode de passation qui ne correspond pas au montant du marché (seuils réglementaires).",
+    'Document incomplet': "Le document analysé est partiel (plis annoncés absents, texte coupé) : ce n'est pas une fraude, mais le résultat est à confirmer avec le document complet.",
+    'Autres anomalies': "Points relevés par l'analyse qui n'entrent dans aucune des natures ci-dessus. Le détail est visible sur la page de résultat de chaque analyse.",
+}
+
+
 def _categorie_anomalie(a):
     if not isinstance(a, dict):
         return 'Autres anomalies'
@@ -519,7 +535,7 @@ def dashboard_view(request):
             'pourcentage_bon': pct(nb_bon), 'pourcentage_moyen': pct(nb_moyen), 'pourcentage_faible': pct(nb_faible),
         },
         'top_entites': [(e, n, n / max_entite * 100) for e, n in top_entites],
-        'types_anomalies': [(t, n, n / max_type * 100) for t, n in types_anomalies],
+        'types_anomalies': [(t, n, n / max_type * 100, _EXPLICATIONS_ANOMALIES.get(t, '')) for t, n in types_anomalies],
         'dernieres_analyses': liste[:25],
         'nb_resultats': nb,
         'chart_labels': json.dumps(chart_labels, ensure_ascii=False),

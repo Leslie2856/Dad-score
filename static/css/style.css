@@ -1675,3 +1675,6 @@ html { scroll-behavior: smooth; }
 .dash-section { scroll-margin-top: 84px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 .full-card { margin-bottom: 24px; }
+.hbar-expl { color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin-top: 2px; max-width: 75ch; }
+.hbar-list:has(.hbar-expl) { gap: 16px; }
+.grid-top { align-items: start; }
