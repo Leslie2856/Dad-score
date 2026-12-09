@@ -72,8 +72,11 @@
     .table-modal-box .close { float: right; border: none; background: none; font-size: 1.3rem; cursor: pointer; }
     .table-modal-box th, .table-modal-box td { max-width: none; }
 
+    .message-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+    .message-ai .message-avatar { padding: 0; overflow: hidden; background: #0A162C; }
+    .typing-note { display: block; font-size: .82rem; color: var(--faint); margin-top: 2px; }
     .typing-dots { display: inline-flex; gap: 5px; padding: 8px 0; }
-    .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: das-typing 1.2s infinite ease-in-out; }
+    .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: das-typing 1.2s infinite ease-in-out; }
     .typing-dots span:nth-child(2) { animation-delay: .2s; }
     .typing-dots span:nth-child(3) { animation-delay: .4s; }
     @keyframes das-typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
@@ -139,17 +142,17 @@
             <div class="chat-messages" id="chatMessages">
                 {% if chat_messages and chat_messages|length > 0 %}
                     {% for message in chat_messages %}
-                    <div class="message-item message-{{ message.sender }}">
+                    <div class="message-item message-{{ message.sender }}{% if message.pending %} message-typing{% endif %}"{% if message.pending %} data-attente="{{ message.id }}"{% endif %}>
                         <div class="message-avatar">
                             {% if message.sender == 'user' %}
                                 <i class="fas fa-user"></i>
                             {% else %}
-                                <i class="fas fa-scale-balanced"></i>
+                                <img src="{% static 'img/logo-dadscore-mark.png' %}" alt="DAD-SCORE">
                             {% endif %}
                         </div>
                         <div class="message-content">
-                            <div class="message-text das-md">{% if message.sender == 'ai' %}{{ message.message|sans_sources|markdownify }}{% else %}{{ message.message|markdownify }}{% endif %}</div>
-                            <div class="message-time">{{ message.timestamp|heure_message|default:"maintenant" }}</div>
+                            <div class="message-text das-md">{% if message.pending %}<span class="typing-dots"><span></span><span></span><span></span></span><span class="typing-note">L'assistant prépare sa réponse… vous pouvez changer de page, elle vous attendra ici.</span>{% elif message.sender == 'ai' %}{{ message.message|sans_sources|markdownify }}{% else %}{{ message.message|markdownify }}{% endif %}</div>
+                            <div class="message-time">{% if not message.pending %}{{ message.timestamp|heure_message|default:"maintenant" }}{% endif %}</div>
                         </div>
                     </div>
                     {% endfor %}
@@ -230,6 +233,9 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const chatMessages = document.getElementById('chatMessages');
+    const LOGO_URL = "{% static 'img/logo-dadscore-mark.png' %}";
+    const ETAT_URL = "{% url 'dashboard:chat_etat' '00000000-0000-0000-0000-000000000000' %}";
+    let CONV_ID = "{{ conversation.id|default:'' }}";
     const chatForm = document.querySelector('.chat-form');
     const messageInput = document.getElementById('message');
     const sendBtn = document.querySelector('.btn-send');
@@ -299,9 +305,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const el = document.createElement('div');
         el.className = 'message-item message-' + sender + (typing ? ' message-typing' : '');
         el.innerHTML =
-            '<div class="message-avatar"><i class="fas fa-' + (sender === 'user' ? 'user' : 'scale-balanced') + '"></i></div>' +
+            '<div class="message-avatar">' + (sender === 'user' ? '<i class="fas fa-user"></i>' : '<img src="' + LOGO_URL + '" alt="DAD-SCORE">') + '</div>' +
             '<div class="message-content">' +
-                '<div class="message-text das-md">' + (typing ? '<span class="typing-dots"><span></span><span></span><span></span></span>' : html) + '</div>' +
+                '<div class="message-text das-md">' + (typing ? '<span class="typing-dots"><span></span><span></span><span></span></span><span class="typing-note">L\'assistant prépare sa réponse… vous pouvez changer de page, elle vous attendra ici.</span>' : html) + '</div>' +
                 '<div class="message-time">' + (typing ? '' : "À l'instant") + '</div>' +
             '</div>';
         chatMessages.appendChild(el);
@@ -343,19 +349,49 @@ document.addEventListener('DOMContentLoaded', function () {
         })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                typingBubble.remove();
-                appendMessage('ai', data.message_html || "Je n'ai pas pu traiter votre demande.", false);
+                if (!data.attente_id) throw new Error('pas de réponse');
+                typingBubble.dataset.attente = data.attente_id;
+                if (data.conversation_id) CONV_ID = data.conversation_id;
+                attendreReponse(typingBubble);
             })
             .catch(function () {
                 typingBubble.remove();
                 appendMessage('ai', "Erreur de connexion, veuillez réessayer.", false);
-            })
-            .finally(function () {
-                messageInput.disabled = false;
-                sendBtn.disabled = false;
-                messageInput.focus();
+                debloquer();
             });
     });
+
+    function debloquer() {
+        messageInput.disabled = false;
+        sendBtn.disabled = false;
+        messageInput.focus();
+    }
+
+    // Interroge le serveur jusqu'à ce que la réponse soit prête
+    function attendreReponse(bulle) {
+        messageInput.disabled = true;
+        sendBtn.disabled = true;
+        const url = ETAT_URL.replace('00000000-0000-0000-0000-000000000000', CONV_ID) + '?id=' + encodeURIComponent(bulle.dataset.attente);
+        const verifier = function () {
+            fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.pending) { setTimeout(verifier, 2000); return; }
+                    bulle.classList.remove('message-typing');
+                    bulle.removeAttribute('data-attente');
+                    bulle.querySelector('.message-text').innerHTML = d.message_html || "Je n'ai pas pu traiter votre demande.";
+                    bulle.querySelector('.message-time').textContent = "À l'instant";
+                    enhance(bulle);
+                    scrollBottom();
+                    debloquer();
+                })
+                .catch(function () { setTimeout(verifier, 4000); });
+        };
+        setTimeout(verifier, 1500);
+    }
+
+    // Réponses encore en préparation quand on (re)vient sur la page
+    document.querySelectorAll('[data-attente]').forEach(attendreReponse);
 
     messageInput.addEventListener('keypress', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {

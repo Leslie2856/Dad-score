@@ -969,6 +969,64 @@ def export_csv_view(request, marche_id):
     return response
 
 
+def _repondre_en_arriere_plan(conversation_id, attente_id, question, historique, user_id):
+    """Interroge le modèle puis remplace la réponse en attente dans la conversation."""
+    from django.contrib.auth import get_user_model
+    from django.db import connection
+    try:
+        try:
+            user = get_user_model().objects.filter(id=user_id).first()
+            response = ollama_service.chat_marche_public(question, historique, user=user)
+            texte = response.get('response') or "Je n'ai pas pu traiter votre demande."
+        except Exception as e:
+            logger.exception(f"Erreur assistant : {e}")
+            texte = "Une erreur est survenue pendant la préparation de la réponse. Veuillez reposer la question."
+        conversation = Conversation.objects.filter(id=conversation_id).first()
+        if conversation:
+            messages_list = list(conversation.messages or [])
+            for m in messages_list:
+                if m.get('id') == attente_id:
+                    m.update({'message': texte, 'pending': False, 'timestamp': timezone.now().isoformat()})
+                    break
+            conversation.messages = messages_list
+            conversation.date_modification = timezone.now()
+            conversation.save(update_fields=['messages', 'date_modification'])
+    finally:
+        with _TACHES_LOCK:
+            _TACHES_ACTIVES.discard(attente_id)
+        connection.close()
+
+
+def _cloturer_reponses_orphelines(conversation):
+    """Réponse restée « en attente » alors qu'aucun traitement ne tourne (serveur redémarré)."""
+    if not conversation or not conversation.messages:
+        return
+    with _TACHES_LOCK:
+        actives = set(_TACHES_ACTIVES)
+    modifie = False
+    for m in conversation.messages:
+        if m.get('pending') and m.get('id') not in actives:
+            m.update({'pending': False, 'message': "La réponse a été interrompue (le serveur a redémarré). Veuillez reposer la question."})
+            modifie = True
+    if modifie:
+        conversation.save(update_fields=['messages'])
+
+
+@login_required
+def chat_etat_view(request, conversation_id):
+    """Interrogé par la page de l'assistant : la réponse en attente est-elle prête ?"""
+    from .templatetags.dashboard_extras import markdownify, sans_sources
+    conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+    _cloturer_reponses_orphelines(conversation)
+    attente_id = request.GET.get('id', '')
+    for m in conversation.messages or []:
+        if m.get('id') == attente_id:
+            if m.get('pending'):
+                return JsonResponse({'pending': True})
+            return JsonResponse({'pending': False, 'message_html': str(markdownify(sans_sources(m.get('message', ''))))})
+    return JsonResponse({'pending': False, 'message_html': ''})
+
+
 @login_required
 def chat_view(request):
     conversation_id = request.GET.get('conversation_id')
@@ -1001,51 +1059,40 @@ def chat_view(request):
         is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest'
 
         if user_message:
-            messages_list = conversation.messages or []
-            messages_list.append({
-                'sender': 'user',
-                'message': user_message,
-                'timestamp': timezone.now().isoformat()
-            })
-
-            response = ollama_service.chat_marche_public(
-                user_message,
-                messages_list[-5:],
-                user=request.user
-            )
-
-            ai_message = response.get('response', 'Je n\'ai pas pu traiter votre demande.')
-            messages_list.append({
-                'sender': 'ai',
-                'message': ai_message,
-                'timestamp': timezone.now().isoformat()
-            })
-
+            import uuid as _uuid
+            attente_id = str(_uuid.uuid4())
+            messages_list = list(conversation.messages or [])
+            historique = messages_list[-5:]
+            messages_list.append({'sender': 'user', 'message': user_message,
+                                  'timestamp': timezone.now().isoformat()})
+            # Réponse en attente : enregistrée tout de suite, complétée en arrière-plan.
+            # Changer de page ne fait donc rien perdre.
+            messages_list.append({'sender': 'ai', 'message': '', 'pending': True, 'id': attente_id,
+                                  'timestamp': timezone.now().isoformat()})
             conversation.messages = messages_list
             conversation.date_modification = timezone.now()
-
-            if len(messages_list) == 2:
+            if sum(1 for m in messages_list if m.get('sender') == 'user') == 1:
                 conversation.titre = user_message[:50] + ('...' if len(user_message) > 50 else '')
-
             conversation.save()
 
+            with _TACHES_LOCK:
+                _TACHES_ACTIVES.add(attente_id)
+            threading.Thread(target=_repondre_en_arriere_plan, daemon=True,
+                             args=(conversation.id, attente_id, user_message, historique, request.user.id)).start()
+
             if is_ajax:
-                from .templatetags.dashboard_extras import markdownify
-                # HTML déjà converti (Markdown -> HTML, tableaux compris) :
-                # le JS n'a plus qu'à l'insérer tel quel, pas de Markdown
-                # brut affiché à l'écran.
                 return JsonResponse({
-                    'message_html': str(markdownify(ai_message)),
+                    'attente_id': attente_id,
                     'conversation_id': str(conversation.id),
                     'conversation_titre': conversation.titre,
                 })
-
-            context['conversation'] = conversation
-            context['chat_messages'] = messages_list
+            return redirect(f"{request.path}?conversation_id={conversation.id}")
 
         elif is_ajax:
             return JsonResponse({'error': 'message vide'}, status=400)
 
+    _cloturer_reponses_orphelines(conversation)
+    context['chat_messages'] = conversation.messages if conversation else []
     return render(request, 'dashboard/chat.html', context)
 
 @login_required

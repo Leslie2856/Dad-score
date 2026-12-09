@@ -12,6 +12,9 @@ from .rag_utils import build_rag_context
 
 logger = logging.getLogger(__name__)
 
+# Taille maximale du contexte envoyé au modèle pour l'assistant (caractères)
+LONGUEUR_MAX_CONTEXTE_CHAT = 40000
+
 
 class OllamaService:
     """
@@ -146,11 +149,25 @@ class OllamaService:
                 'response': "La requête a pris trop de temps. Veuillez réessayer."
             }
         except Exception as e:
-            logger.error(f"Erreur LLM ({self.model}): {str(e)}")
+            logger.exception(f"Erreur LLM ({self.model}): {e}")
+            texte = f"{type(e).__name__} {e}".lower()
+            if 'timeout' in texte or 'timed out' in texte:
+                message = ("Le modèle a mis trop de temps à répondre. Réessayez dans un instant ; "
+                           "si cela se répète, posez une question plus courte ou plus précise.")
+            elif any(m in texte for m in ('connect', 'connection', 'name resolution', 'unreachable', 'refused')):
+                message = ("Impossible de joindre le serveur du modèle. Vérifiez la connexion "
+                           "Internet et Tailscale, puis réessayez.")
+            elif any(m in texte for m in ('context', 'too long', 'maximum', 'token', '413')):
+                message = ("La question a demandé trop de texte de référence pour le modèle. "
+                           "Reformulez-la de façon plus précise (un marché, un article, un texte).")
+            elif any(m in texte for m in ('401', '403', 'unauthorized', 'api key', 'forbidden')):
+                message = "Le serveur du modèle refuse l'accès : vérifiez la clé d'API dans le fichier .env."
+            else:
+                message = f"Le modèle n'a pas pu répondre ({type(e).__name__}). Veuillez réessayer."
             return {
                 'success': False,
                 'error': str(e),
-                'response': "Une erreur inattendue est survenue."
+                'response': message
             }
 
     def analyser_document(self, contenu: str, type_document: str = 'appel_offre') -> Dict[str, Any]:
@@ -336,9 +353,13 @@ Fournissez une analyse complète et structurée de ce document, en vous appuyant
 
     PRÉSENTATION :
     - Répondez en français, de manière claire et structurée (titres courts, listes).
-    - Les tableaux doivent rester lisibles : 5 colonnes au maximum, cellules courtes.
-      Pour une liste de soumissionnaires, utilisez une liste à puces
-      (nom — IFU — montant — statut) plutôt qu'une cellule de tableau très longue.
+    - Utilisez un TABLEAU Markdown dès que la réponse contient une liste d'éléments
+      comparables : soumissionnaires d'un marché (colonnes : Rang | Soumissionnaire |
+      Montant | Statut), liste de marchés (Référence | Entité | Objet | Attributaire),
+      seuils ou taux (Procédure | Nature | Seuil). Mettez l'attributaire en gras.
+    - Tableaux lisibles : 5 colonnes au maximum, cellules courtes, montants en F CFA.
+    - Pour une réponse simple (une définition, un taux, un article), une phrase claire
+      suffit : pas de tableau inutile.
     - Ne recopiez pas de longs passages : résumez et citez la source.
     """
 
@@ -364,8 +385,8 @@ Fournissez une analyse complète et structurée de ce document, en vous appuyant
                     build_user_documents_context(
                         user,
                         question,
-                        max_docs=10,
-                        max_chars_per_doc=6000
+                        max_docs=3,
+                        max_chars_per_doc=3000
                     )
                 )
 
@@ -458,9 +479,15 @@ Fournissez une analyse complète et structurée de ce document, en vous appuyant
         # CONTEXTE FINAL
         # ========================================================
 
-        full_context = "\n\n".join(
-            context_parts
-        )
+        # Le détail du marché demandé passe en premier ; le contexte total est plafonné
+        # (au-delà, le modèle refuse la requête ou met trop de temps à répondre).
+        context_parts.sort(key=lambda p: 0 if p.startswith("### Détail complet du marché") else 1)
+        full_context = ""
+        for partie in context_parts:
+            reste = LONGUEUR_MAX_CONTEXTE_CHAT - len(full_context)
+            if reste <= 500:
+                break
+            full_context += ("\n\n" if full_context else "") + partie[:reste]
 
         # ========================================================
         # HISTORIQUE CONVERSATION
@@ -481,7 +508,11 @@ Fournissez une analyse complète et structurée de ce document, en vous appuyant
                 "### HISTORIQUE DE LA CONVERSATION ###"
             ]
 
-            for msg in historique[-5:]:
+            utiles = [m for m in historique
+                      if m.get("message") and not m.get("pending")
+                      and not str(m.get("message")).startswith(("Une erreur", "Le modèle", "Impossible de joindre",
+                                                                "La réponse a été interrompue", "La question a demandé"))]
+            for msg in utiles[-4:]:
 
                 sender = (
                     "Utilisateur"
@@ -490,7 +521,7 @@ Fournissez une analyse complète et structurée de ce document, en vous appuyant
                 )
 
                 hist_lines.append(
-                    f"{sender}: {msg.get('message')}"
+                    f"{sender}: {str(msg.get('message'))[:1500]}"
                 )
 
             prompt_parts.append(
