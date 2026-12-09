@@ -78,12 +78,29 @@ def _detect_anomalies_statistiques(marche: Marche) -> list:
                     'type': 'statistique',
                     'gravite': 'elevee' if abs(ecart) >= 0.6 else 'moyenne',
                     'description': (
-                        f"[{lot.nom_lot}] Montant de {s.nom} ({m:,.0f} FCFA) {sens} de "
+                        f"[{_court(lot.nom_lot)}] Montant de {s.nom} ({m:,.0f} FCFA) {sens} de "
                         f"{abs(ecart)*100:.0f}% à la médiane des marchés comparables "
                         f"({mediane:,.0f} FCFA, {len(historique)} marchés similaires en base)."
                     ),
                 })
     return anomalies
+
+
+def _rccm_complet(v):
+    """RCCM comparable seulement s'il est complet. « BF OUA 01 2022 B13 » (ville, année, catégorie)
+    est commun à des centaines d'entreprises : il manque le numéro d'ordre (souvent coupé en deux
+    dans les tableaux PDF). On exige au moins 3 chiffres après la lettre de catégorie."""
+    import re
+    t = re.sub(r"[\s.\-/]", "", str(v or "")).upper()
+    m = re.search(r"(19|20)\d{2}([A-Z])(\d*)$", t)
+    if not m or len(m.group(3)) < 3:
+        return None
+    return t
+
+
+def _court(nom_lot) -> str:
+    """« Lot 1 : Acquisition de… » -> « Lot 1 » dans les messages."""
+    return str(nom_lot or 'Lot').split(':')[0].split('\n')[0].strip() or 'Lot'
 
 
 def _valeurs_identifiant(s, champ) -> list:
@@ -98,6 +115,9 @@ def _valeurs_identifiant(s, champ) -> list:
         return t.split(' / ') if t else []
     if champ == 'ifu':
         t = _nettoyer_ifu(v)
+        return [t] if t else []
+    if champ == 'rccm':
+        t = _rccm_complet(v)
         return [t] if t else []
     return [str(v).strip()]
 
@@ -121,7 +141,7 @@ def _detect_identifiants_partages(marche: Marche) -> list:
             anomalies.append({
                 'type': 'collusion', 'gravite': 'elevee',
                 'description': (
-                    f"[{lot.nom_lot}] {', '.join(sorted(noms))} partagent {' et '.join(partages)} "
+                    f"[{_court(lot.nom_lot)}] {', '.join(sorted(noms))} partagent {' et '.join(partages)} "
                     f"— possible société-écran ou entente."
                 ),
             })
@@ -160,7 +180,7 @@ def _detect_cover_bidding(marche: Marche) -> list:
             anomalies.append({
                 'type': 'collusion', 'gravite': 'moyenne',
                 'description': (
-                    f"[{lot.nom_lot}] Les {len(montants)} offres progressent avec un écart "
+                    f"[{_court(lot.nom_lot)}] Les {len(montants)} offres progressent avec un écart "
                     f"quasi constant (variabilité {ecart_type*100:.1f}%) — schéma typique "
                     f"d'offres de couverture concertées."
                 ),
@@ -219,7 +239,7 @@ def _detect_meme_attributaire_plusieurs_lots(marche: Marche) -> list:
         for s in lot.soumissions.filter(est_attributaire=True):
             cle = _norm_nom(s.nom)
             if cle:
-                lots_par_nom.setdefault(cle, set()).add(lot.nom_lot)
+                lots_par_nom.setdefault(cle, set()).add(_court(lot.nom_lot))
                 noms.setdefault(cle, s.nom)
     nb_lots = marche.lots.count()
     anomalies = []
@@ -250,12 +270,11 @@ def _detect_identite_incoherente(marche: Marche) -> list:
         for champ, libelle in (('ifu', 'IFU'), ('rccm', 'RCCM')):
             valeurs = {}
             for nom_lot, s in lignes:
-                v = _nettoyer_ifu(s.ifu) if champ == 'ifu' else (str(s.rccm or '').upper().replace(' ', '') or None)
+                v = _nettoyer_ifu(s.ifu) if champ == 'ifu' else _rccm_complet(s.rccm)
                 if v:
                     valeurs.setdefault(v, []).append(nom_lot)
             if len(valeurs) >= 2:
-                detail = " ; ".join(f"{v if champ == 'ifu' else next(s.rccm for _, s in lignes if str(s.rccm or '').upper().replace(' ', '') == v)} ({', '.join(l)})"
-                                    for v, l in valeurs.items())
+                detail = " ; ".join(f"{v} ({', '.join(_court(x) for x in l)})" for v, l in valeurs.items())
                 anomalies.append({
                     'type': 'collusion', 'gravite': 'elevee' if champ == 'ifu' else 'moyenne',
                     'description': (
