@@ -246,6 +246,8 @@ _LIBELLES_TYPES_ANOMALIES = {
 # Catégories d'anomalies, reconnues d'après l'intitulé et la description.
 # L'ordre compte : la première catégorie qui correspond l'emporte.
 _CATEGORIES_ANOMALIES = [
+    ('IFU ou RCCM différents pour une même entreprise', ('ifu différents', 'ifus différents', 'rccm différents', 'deux ifu', 'deux rccm', 'ifu distinct', 'ifu différent', 'fausse identité')),
+    ('Même attributaire sur plusieurs lots', ('attributaire de 2 lots', 'attributaire de 3 lots', 'attributaire de plusieurs lots', 'deux lots', 'les 2 lots', 'tous les lots', 'plusieurs lots', 'des deux lots')),
     ('Identifiants partagés (IFU, RCCM, téléphone)', ('identifiant', ' ifu', 'rccm', 'téléphone', 'telephone', 'société-écran', 'societe-ecran', 'même adresse', 'meme adresse', 'partagent', 'partage son')),
     ('Offres de couverture', ('couverture', 'écart quasi constant', 'ecart quasi constant', 'offres progressent', 'complaisance')),
     ('Rotation / concentration des attributaires', ('rotation', 'concentration', 'remporte', 'remporté', 'déjà remporté', 'attributaire récurrent', 'même attributaire', 'meme attributaire')),
@@ -264,6 +266,8 @@ _CATEGORIES_ANOMALIES = [
 _NATURES_MASQUEES = ('Document incomplet', 'Délais', 'Découpage des marchés')
 
 _EXPLICATIONS_ANOMALIES = {
+    'IFU ou RCCM différents pour une même entreprise': "La même entreprise donne un IFU ou un RCCM différent d'un lot à l'autre. Ces numéros sont uniques : erreur de saisie, ou identité empruntée à une autre société.",
+    'Même attributaire sur plusieurs lots': "Une seule entreprise remporte plusieurs lots du même marché : à vérifier sa capacité à tout exécuter et la réalité de la concurrence sur chaque lot.",
     'Identifiants partagés (IFU, RCCM, téléphone)': "Plusieurs entreprises ont le même IFU, RCCM ou numéro de téléphone : elles appartiennent peut-être à la même personne et la concurrence serait fictive.",
     'Offres de couverture': "Les offres perdantes sont échelonnées avec un écart presque régulier : elles semblent déposées pour la forme, afin de laisser gagner une entreprise choisie à l'avance.",
     'Rotation / concentration des attributaires': "La même entreprise remporte la moitié ou plus des marchés d'une entité, ou les entreprises gagnent chacune à leur tour : partage possible des marchés.",
@@ -623,6 +627,8 @@ def _fusionner_anomalies(*listes):
 # Natures vérifiées par calcul : une anomalie de l'analyse IA sur la même nature est un doublon
 # (et parfois une erreur de lecture du document) quand le calcul a déjà tranché.
 _NATURES_CALCULEES = (
+    'IFU ou RCCM différents pour une même entreprise',
+    'Même attributaire sur plusieurs lots',
     'Identifiants partagés (IFU, RCCM, téléphone)',
     'Offres de couverture',
     'Montant atypique',

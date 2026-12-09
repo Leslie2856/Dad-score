@@ -13,8 +13,9 @@ ANOMALY_SYSTEM_PROMPT = """Tu es un expert en audit des marchés publics du Burk
 RÉPARTITION DU TRAVAIL (important) : DAD-SCORE vérifie déjà par calcul, à partir des données
 extraites, (1) les IFU, RCCM, numéros de téléphone et représentants partagés entre soumissionnaires,
 (2) les offres de couverture (écarts réguliers entre offres), (3) les montants atypiques par rapport
-aux marchés passés, (4) la concentration des attributaires d'une entité. NE SIGNALE PAS ces quatre
-points : ils seraient en double. Concentre-toi sur le reste : motifs de rejet, cohérence des montants
+aux marchés passés, (4) la concentration des attributaires d'une entité, (5) une même entreprise
+attributaire de plusieurs lots, (6) une même entreprise avec des IFU ou RCCM différents selon les
+lots. NE SIGNALE PAS ces six points : ils seraient en double. Concentre-toi sur le reste : motifs de rejet, cohérence des montants
 lus/corrigés, procédure et seuils, délais, garanties, découpage, mentions du document, etc.
 
 STRUCTURE DES DOCUMENTS DE RÉSULTATS PROVISOIRES (important) :

@@ -107,6 +107,8 @@ def _detect_identifiants_partages(marche: Marche) -> list:
     libelles = {'ifu': 'IFU', 'rccm': 'RCCM', 'telephone': 'numéro de téléphone', 'representant': 'représentant'}
     for lot in marche.lots.all():
         soumissions = list(lot.soumissions.all())
+        # Un seul signalement par groupe d'entreprises, qui liste tous les identifiants partagés
+        groupes = {}
         for champ in ['ifu', 'rccm', 'telephone', 'representant']:
             valeurs = {}
             for s in soumissions:
@@ -114,13 +116,15 @@ def _detect_identifiants_partages(marche: Marche) -> list:
                     valeurs.setdefault(v, set()).add(s.nom)
             for v, noms in valeurs.items():
                 if len(noms) > 1:
-                    anomalies.append({
-                        'type': 'collusion', 'gravite': 'elevee',
-                        'description': (
-                            f"[{lot.nom_lot}] {', '.join(sorted(noms))} partagent le même "
-                            f"{libelles[champ]} ({v}) — possible société-écran ou entente."
-                        ),
-                    })
+                    groupes.setdefault(frozenset(noms), []).append(f"le même {libelles[champ]} ({v})")
+        for noms, partages in groupes.items():
+            anomalies.append({
+                'type': 'collusion', 'gravite': 'elevee',
+                'description': (
+                    f"[{lot.nom_lot}] {', '.join(sorted(noms))} partagent {' et '.join(partages)} "
+                    f"— possible société-écran ou entente."
+                ),
+            })
 
         for s in soumissions:
             for champ in ['ifu', 'rccm', 'telephone']:
@@ -198,12 +202,78 @@ def _detect_rotation_attributaires(marche: Marche) -> list:
     return anomalies
 
 
+def _norm_nom(n: str) -> str:
+    """Nom d'entreprise comparable : sans accents, ponctuation, forme juridique ni sigle entre parenthèses."""
+    import re
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(n or '')).encode('ascii', 'ignore').decode().lower()
+    t = re.sub(r'\([^)]*\)', ' ', t)
+    t = re.sub(r'\b(sarl|sa|sas|sarlu|suarl|ets|etablissements?|entreprise|ste|societe)\b', ' ', t)
+    return re.sub(r'[^a-z0-9]+', ' ', t).strip()
+
+
+def _detect_meme_attributaire_plusieurs_lots(marche: Marche) -> list:
+    """Une même entreprise attributaire de plusieurs lots du même marché."""
+    lots_par_nom, noms = {}, {}
+    for lot in marche.lots.all():
+        for s in lot.soumissions.filter(est_attributaire=True):
+            cle = _norm_nom(s.nom)
+            if cle:
+                lots_par_nom.setdefault(cle, set()).add(lot.nom_lot)
+                noms.setdefault(cle, s.nom)
+    nb_lots = marche.lots.count()
+    anomalies = []
+    for cle, lots in lots_par_nom.items():
+        if len(lots) >= 2:
+            tous = " (tous les lots)" if len(lots) == nb_lots else ""
+            anomalies.append({
+                'type': 'collusion', 'gravite': 'moyenne',
+                'description': (
+                    f"{noms[cle]} est attributaire de {len(lots)} lots{tous} : {', '.join(sorted(lots))}. "
+                    f"À vérifier : capacité à exécuter l'ensemble et réalité de la concurrence sur chaque lot."
+                ),
+            })
+    return anomalies
+
+
+def _detect_identite_incoherente(marche: Marche) -> list:
+    """Une même entreprise qui présente des IFU (ou RCCM) différents d'un lot à l'autre."""
+    from .ingestion_service import _nettoyer_ifu
+    par_nom = {}
+    for lot in marche.lots.all():
+        for s in lot.soumissions.all():
+            cle = _norm_nom(s.nom)
+            if cle:
+                par_nom.setdefault(cle, []).append((lot.nom_lot, s))
+    anomalies = []
+    for cle, lignes in par_nom.items():
+        for champ, libelle in (('ifu', 'IFU'), ('rccm', 'RCCM')):
+            valeurs = {}
+            for nom_lot, s in lignes:
+                v = _nettoyer_ifu(s.ifu) if champ == 'ifu' else (str(s.rccm or '').upper().replace(' ', '') or None)
+                if v:
+                    valeurs.setdefault(v, []).append(nom_lot)
+            if len(valeurs) >= 2:
+                detail = " ; ".join(f"{v if champ == 'ifu' else next(s.rccm for _, s in lignes if str(s.rccm or '').upper().replace(' ', '') == v)} ({', '.join(l)})"
+                                    for v, l in valeurs.items())
+                anomalies.append({
+                    'type': 'collusion', 'gravite': 'elevee' if champ == 'ifu' else 'moyenne',
+                    'description': (
+                        f"{lignes[0][1].nom} présente des {libelle} différents selon les lots : {detail}. "
+                        f"Un {libelle} est unique par entreprise : erreur de saisie ou fausse identité possible."
+                    ),
+                })
+    return anomalies
+
+
 def detect_similarity_anomalies(marche: Marche) -> dict:
     anomalies = (
         _detect_anomalies_statistiques(marche)
         + _detect_identifiants_partages(marche)
         + _detect_cover_bidding(marche)
         + _detect_rotation_attributaires(marche)
+        + _detect_meme_attributaire_plusieurs_lots(marche)
+        + _detect_identite_incoherente(marche)
     )
 
     penalites = {'faible': 5, 'moyenne': 15, 'elevee': 30}
