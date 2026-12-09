@@ -1187,6 +1187,7 @@ def source_view(request):
                     chunk = c
                 passages.append({'texte': tr.structurer(tr.nettoyer_texte(txt)), 'page': None, 'cible': cible})
             if chunk is not None and chunk in morceaux:
+                page = page or tr.page_estimee(morceaux, chunk)
                 complet = tr.structurer(tr.nettoyer_texte(tr.article_complet(morceaux, chunk)))
                 article_titre, article_texte = tr.separer_titre(complet)
                 from django.utils.safestring import mark_safe

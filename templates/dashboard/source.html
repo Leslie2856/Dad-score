@@ -35,6 +35,8 @@
     .src-article-texte p.tiret { padding-left:46px; color:var(--text); }
     .src-article-texte .num { font-weight:700; color:var(--accent); }
     .src-ocr { font-size:.8rem; color:var(--faint); margin-top:14px; }
+    .src-doc-titre { display:flex; align-items:center; gap:8px; font-size:1rem; color:var(--ink); margin:22px 0 10px; }
+    .src-doc-titre i { color:#B3261E; }
 </style>
 {% endblock %}
 
@@ -45,7 +47,7 @@
             <span class="src-type">{{ type_libelle }}</span>
             <h2>{{ titre }}</h2>
             <div class="src-meta">
-                {% if fichier %}Fichier : {{ fichier }}{% endif %}{% if page %} · page {{ page }}{% endif %}
+                {% if fichier and type_libelle != 'Texte réglementaire' %}Fichier : {{ fichier }}{% endif %}{% if page and not article_texte %} · page {{ page }}{% endif %}
             </div>
         </div>
         <div class="src-actions">
@@ -54,9 +56,9 @@
         </div>
     </div>
 
-    {% if pdf_url %}
+    {% if pdf_url and not article_texte %}
         <iframe class="src-pdf" src="{{ pdf_url }}" title="{{ titre }}"></iframe>
-    {% elif fichier %}
+    {% elif not pdf_url and fichier and not article_texte %}
         <div class="src-note">
             <i class="fas fa-info-circle"></i>
             Le fichier original n'est pas présent sur ce poste : voici le texte indexé de la source.
@@ -71,8 +73,12 @@
                 <span class="src-article-lbl"><i class="fas fa-crosshairs"></i> Article cité</span>
                 {% if article_titre %}<h3>{{ article_titre }}</h3>{% endif %}
                 <div class="src-article-texte">{{ article_texte }}</div>
-                <p class="src-ocr"><i class="fas fa-circle-info"></i> Texte issu de la numérisation du document officiel, corrigé automatiquement. En cas de doute, le texte publié au Journal officiel fait foi.</p>
+                <p class="src-ocr"><i class="fas fa-circle-info"></i> Texte issu de la numérisation du document officiel, corrigé automatiquement.{% if pdf_url %} Le document original est affiché ci-dessous{% if page %}, à la page {{ page }}{% endif %}.{% else %} En cas de doute, le texte publié au Journal officiel fait foi.{% endif %}</p>
             </article>
+            {% if pdf_url %}
+            <h4 class="src-doc-titre"><i class="fas fa-file-pdf"></i> Document officiel{% if page %} — page {{ page }}{% endif %}</h4>
+            <iframe class="src-pdf" src="{{ pdf_url }}" title="{{ titre }}"></iframe>
+            {% endif %}
         {% else %}
         {% for p in passages %}{% if p.cible %}
             <div class="src-passage cible" id="passage-cible">

@@ -243,3 +243,23 @@ def en_html(texte: str) -> str:
         else:
             blocs.append(f"<p>{escape(brut)}</p>")
     return "\n".join(blocs)
+
+
+def page_estimee(morceaux: dict, depart: int):
+    """Page du PDF où se trouve le morceau `depart`, d'après les numéros de page restés dans
+    le texte numérisé (« …\n11\n\n… » = fin de la page 11)."""
+    marque = re.compile(r"(?:^|\n|[ \t])(\d{1,3})[ \t]*\n\s*\n")
+    texte = morceaux.get(depart) or ""
+    debut_article = _DEBUT_ARTICLE.search(texte)
+    pos = debut_article.start() if debut_article else 0
+    avant = [int(m.group(1)) for m in marque.finditer(texte[:pos])]
+    if avant:
+        return avant[-1] + 1
+    for n in range(depart - 1, max(depart - 8, -1), -1):
+        vus = [int(m.group(1)) for m in marque.finditer(morceaux.get(n) or "")]
+        if vus:
+            return vus[-1] + 1
+    apres = [int(m.group(1)) for m in marque.finditer(texte[pos:])]
+    if apres:
+        return apres[0]
+    return None

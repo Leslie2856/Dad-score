@@ -43,3 +43,6 @@ data/faiss_rag/faiss.index
 # Modèle d embeddings local (copié depuis le détecteur de plagiat)
 data/models/
 data/faiss_rag/embeddings_backup.npy
+
+# PDF originaux des textes réglementaires (volumineux)
+data/sources/
