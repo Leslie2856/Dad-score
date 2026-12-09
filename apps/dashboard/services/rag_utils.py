@@ -173,6 +173,80 @@ def _label_fichier(filename: str) -> str:
     return name.replace("_", " ").strip() or "Document"
 
 
+# Textes en vigueur interrogés en priorité (repérés par leur numéro dans le nom du fichier)
+TEXTES_EN_VIGUEUR = ("2024-1748", "N005-2024", "2025-0349", "2025-0339")
+_CACHE_FICHIERS_VIGUEUR = None
+
+
+def _fichiers_en_vigueur() -> list:
+    global _CACHE_FICHIERS_VIGUEUR
+    if _CACHE_FICHIERS_VIGUEUR is None:
+        try:
+            from .vector_store import get_collection
+            metas = get_collection(REGLEMENTATION_COLLECTION).get(include=["metadatas"]).get("metadatas") or []
+            noms = {m.get("filename") for m in metas if m and m.get("filename")}
+            _CACHE_FICHIERS_VIGUEUR = sorted(f for f in noms if any(t in f for t in TEXTES_EN_VIGUEUR))
+        except Exception as e:
+            logger.warning(f"Textes en vigueur introuvables : {e}")
+            _CACHE_FICHIERS_VIGUEUR = []
+    return _CACHE_FICHIERS_VIGUEUR
+
+
+def _hits_textes_en_vigueur(query_text: str, n_par_texte: int = 2) -> list:
+    hits = []
+    for f in _fichiers_en_vigueur():
+        try:
+            hits += query_collection(REGLEMENTATION_COLLECTION, query_text, n_results=n_par_texte,
+                                     embed_fn=embed_query_bge, where={"filename": f})
+        except Exception as e:
+            logger.warning(f"Recherche dans {f} impossible : {e}")
+    return hits
+
+
+def _passages_etendus(hits: list, max_passages: int = 7, max_caracteres: int = 16000) -> list:
+    """Regroupe les extraits par fichier, ajoute les morceaux voisins (précédent et suivant),
+    recolle les morceaux consécutifs et corrige le texte. Garde l'ordre de pertinence."""
+    from .vector_store import get_collection
+    from .texte_reglementaire import nettoyer_texte
+    from .conformity_checker import _fusionner
+
+    ordre, vus = [], set()
+    for h in hits:
+        meta = h.get("metadata") or {}
+        f, n = meta.get("filename"), meta.get("chunk_id")
+        if f is None or n is None or (f, int(n)) in vus:
+            continue
+        vus.add((f, int(n)))
+        ordre.append((f, int(n), h))
+    if not ordre:
+        return []
+    collection = get_collection(REGLEMENTATION_COLLECTION)
+    morceaux = {}
+    for f in {f for f, _, _ in ordre}:
+        voulus = sorted({k for g, n, _ in ordre if g == f for k in (n - 1, n, n + 1) if k >= 0})
+        try:
+            res = collection.get(where={"$and": [{"filename": f}, {"chunk_id": {"$in": voulus}}]},
+                                 include=["documents", "metadatas"])
+            for doc, meta in zip(res.get("documents") or [], res.get("metadatas") or []):
+                morceaux.setdefault(f, {})[int(meta["chunk_id"])] = doc
+        except Exception as e:
+            logger.warning(f"Morceaux voisins introuvables pour {f} : {e}")
+    passages, couverts, total = [], set(), 0
+    for f, n, h in ordre:
+        if (f, n) in couverts:
+            continue
+        m = morceaux.get(f, {})
+        suite = [k for k in (n - 1, n, n + 1) if k in m] or [n]
+        texte = _fusionner([m.get(k, h.get("text", "")) for k in suite])
+        couverts.update((f, k) for k in suite)
+        texte = nettoyer_texte(texte)
+        if total + len(texte) > max_caracteres or len(passages) >= max_passages:
+            break
+        passages.append({"filename": f, "chunk": n, "id": h.get("id"), "text": texte})
+        total += len(texte)
+    return passages
+
+
 def build_rag_context(
     query_text: str,
     n_reglementation: int = 4,
@@ -220,17 +294,20 @@ def build_rag_context(
         logger.exception(f"Erreur recherche FAISS : {e}")
 
     # 2. RÉGLEMENTATION (recherche sémantique)
+    #    - recherche générale + recherche dans les textes en vigueur (décret 2024-1748, loi 2024-005…)
+    #    - chaque extrait est complété par le morceau précédent et le suivant (articles entiers)
+    #    - texte corrigé des erreurs de numérisation avant d'être lu par le modèle
     try:
         hits = query_collection(REGLEMENTATION_COLLECTION, query_text,
                                 n_results=n_reglementation, embed_fn=embed_query_bge)
-        if hits:
+        hits += _hits_textes_en_vigueur(query_text, n_par_texte=2)
+        passages = _passages_etendus(hits, max_passages=n_reglementation + 3, max_caracteres=16000)
+        if passages:
             parts.append("\n### Extraits réglementaires pertinents ###")
-            for h in hits:
-                meta = h.get("metadata") or {}
-                fichier = meta.get("filename", "")
-                sid = _register_source(sources, "reglementation", _label_fichier(fichier),
-                                       file=fichier, chunk=meta.get("chunk_id"), id=h.get("id"))
-                parts.append(f"- [{sid}] (Source : {_label_fichier(fichier)}) {h['text']}")
+            for p in passages:
+                sid = _register_source(sources, "reglementation", _label_fichier(p["filename"]),
+                                       file=p["filename"], chunk=p["chunk"], id=p.get("id"))
+                parts.append(f"- [{sid}] (Source : {_label_fichier(p['filename'])}) {p['text']}")
     except Exception as e:
         logger.error(f"Erreur requête réglementation : {e}")
 
@@ -394,10 +471,11 @@ def build_marche_detail_context(query_text: str) -> str:
 
         for s in soumissions:
             statut = "ATTRIBUTAIRE" if s.est_attributaire else (s.statut or "")
-            montant = s.montant_min or s.montant_max or ""
             ligne = f"- {s.nom} | rang {s.rang or '?'} | {statut}"
-            if montant:
-                ligne += f" | {montant} FCFA"
+            if s.montant_min and s.montant_max and s.montant_min != s.montant_max:
+                ligne += f" | montant minimum {s.montant_min:,.0f} F CFA, maximum {s.montant_max:,.0f} F CFA".replace(",", " ")
+            elif s.montant_min or s.montant_max:
+                ligne += f" | {(s.montant_min or s.montant_max):,.0f} F CFA".replace(",", " ")
             if s.observation:
                 ligne += f" | {s.observation}"
             parts.append(ligne)

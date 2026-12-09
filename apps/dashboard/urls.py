@@ -15,6 +15,7 @@ urlpatterns = [
     path('detection-anomalie/export/csv/<uuid:marche_id>/', views.export_csv_view, name='export_csv'),
     path('chat/', views.chat_view, name='chat'),
     path('supprimer-conversation/<uuid:conversation_id>/', views.supprimer_conversation, name='supprimer_conversation'),
+    path('renommer-conversation/<uuid:conversation_id>/', views.renommer_conversation, name='renommer_conversation'),
     path('conformite/', views.conformite_view, name='conformite'),
     path('tache/<uuid:tache_id>/statut/', views.statut_tache_view, name='statut_tache'),
     path('source/', views.source_view, name='source'),

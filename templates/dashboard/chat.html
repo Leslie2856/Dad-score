@@ -26,9 +26,23 @@
     .chat-sidebar-item:hover { background: var(--surface); border-color: var(--line); }
     .chat-sidebar-item.active { background: var(--surface); border-color: var(--line-strong); box-shadow: inset 3px 0 0 var(--gold); font-weight: 600; }
     .chat-sidebar-item .titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
-    .chat-sidebar-item .btn-suppr { background: none; border: none; color: var(--faint); cursor: pointer; padding: 4px 6px; border-radius: 4px; opacity: 0; }
-    .chat-sidebar-item:hover .btn-suppr, .chat-sidebar-item .btn-suppr:focus-visible { opacity: 1; }
+    .chat-sidebar-item .btn-action { background: none; border: none; color: var(--faint); cursor: pointer; padding: 4px 6px; border-radius: 4px; opacity: 0; font-size: .85rem; }
+    .chat-sidebar-item:hover .btn-action, .chat-sidebar-item .btn-action:focus-visible, .chat-sidebar-item.active .btn-action { opacity: 1; }
     .chat-sidebar-item .btn-suppr:hover { color: var(--red); }
+    .chat-sidebar-item .btn-renommer:hover { color: var(--accent); }
+    .chat-sidebar-item .form-renommer { flex: 1; margin: 0; min-width: 0; }
+    .chat-sidebar-item .form-renommer input { width: 100%; font: inherit; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; }
+    .chat-sidebar-top { display: flex; gap: 8px; align-items: stretch; margin-bottom: 6px; }
+    .chat-sidebar-top .chat-sidebar-new { flex: 1; margin-bottom: 0; }
+    .chat-sidebar-toggle { width: 40px; flex-shrink: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: var(--radius-sm); cursor: pointer; }
+    .chat-sidebar-toggle:hover { border-color: var(--accent); color: var(--accent); }
+    .chat-sidebar { transition: width .2s ease; }
+    .chat-sidebar.reduite { width: 52px; }
+    .chat-sidebar.reduite .chat-sidebar-top { flex-direction: column; }
+    .chat-sidebar.reduite .chat-sidebar-new { padding: 11px 0; }
+    .chat-sidebar.reduite .chat-sidebar-new .libelle, .chat-sidebar.reduite .chat-sidebar-liste { display: none; }
+    .chat-sidebar.reduite .chat-sidebar-toggle { width: 100%; height: 40px; }
+    .chat-sidebar.reduite .chat-sidebar-toggle i { transform: rotate(180deg); }
 
     .chat-container { flex: 1; display: flex; flex-direction: column; min-width: 0; }
     .chat-messages { flex: 1; min-height: 0; }
@@ -86,25 +100,38 @@
     <div class="chat-layout">
 
         <!-- Liste des conversations -->
-        <aside class="chat-sidebar">
-            <a href="{% url 'dashboard:chat' %}?nouvelle=1" class="chat-sidebar-new">
-                <i class="fas fa-plus"></i> Nouvelle conversation
-            </a>
+        <aside class="chat-sidebar" id="chatSidebar">
+            <div class="chat-sidebar-top">
+                <a href="{% url 'dashboard:chat' %}?nouvelle=1" class="chat-sidebar-new" title="Nouvelle conversation">
+                    <i class="fas fa-plus"></i> <span class="libelle">Nouvelle conversation</span>
+                </a>
+                <button type="button" class="chat-sidebar-toggle" id="toggleSidebar" aria-expanded="true"
+                        aria-controls="chatSidebar" title="Réduire la liste des conversations">
+                    <i class="fas fa-angles-left"></i>
+                </button>
+            </div>
+            <div class="chat-sidebar-liste">
             {% if conversations_list %}<p class="chat-sidebar-heading">Conversations récentes</p>{% endif %}
             {% for conv in conversations_list %}
-            <div class="chat-sidebar-item {% if conversation and conv.id == conversation.id %}active{% endif %}">
-                <a href="{% url 'dashboard:chat' %}?conversation_id={{ conv.id }}" class="titre" style="color:inherit; text-decoration:none; flex:1;">
-                    {{ conv.titre }}
-                </a>
+            <div class="chat-sidebar-item {% if conversation and conv.id == conversation.id %}active{% endif %}" data-id="{{ conv.id }}">
+                <a href="{% url 'dashboard:chat' %}?conversation_id={{ conv.id }}" class="titre" title="{{ conv.titre }}">{{ conv.titre }}</a>
+                <form method="POST" action="{% url 'dashboard:renommer_conversation' conv.id %}" class="form-renommer" hidden>
+                    {% csrf_token %}
+                    <input type="text" name="titre" value="{{ conv.titre }}" maxlength="120" aria-label="Nouveau nom de la conversation">
+                </form>
+                <button type="button" class="btn-action btn-renommer" title="Renommer" aria-label="Renommer la conversation">
+                    <i class="fas fa-pen"></i>
+                </button>
                 <form method="POST" action="{% url 'dashboard:supprimer_conversation' conv.id %}"
                       onsubmit="return confirm('Supprimer cette conversation ?');" style="margin:0;">
                     {% csrf_token %}
-                    <button type="submit" class="btn-suppr" title="Supprimer la conversation" aria-label="Supprimer la conversation">
+                    <button type="submit" class="btn-action btn-suppr" title="Supprimer" aria-label="Supprimer la conversation">
                         <i class="far fa-trash-can"></i>
                     </button>
                 </form>
             </div>
             {% endfor %}
+            </div>
         </aside>
 
         <!-- Fenêtre de chat -->
@@ -159,6 +186,47 @@
     </div>
 </div>
 
+<script>
+/* Liste des conversations : réduire / agrandir, et renommer */
+(function () {
+    var aside = document.getElementById('chatSidebar');
+    var bouton = document.getElementById('toggleSidebar');
+    var appliquer = function (reduite) {
+        aside.classList.toggle('reduite', reduite);
+        bouton.setAttribute('aria-expanded', reduite ? 'false' : 'true');
+        bouton.title = reduite ? 'Afficher la liste des conversations' : 'Réduire la liste des conversations';
+    };
+    try { appliquer(localStorage.getItem('chat-liste-reduite') === '1'); } catch (e) {}
+    bouton.addEventListener('click', function () {
+        var reduite = !aside.classList.contains('reduite');
+        appliquer(reduite);
+        try { localStorage.setItem('chat-liste-reduite', reduite ? '1' : '0'); } catch (e) {}
+    });
+
+    document.querySelectorAll('.chat-sidebar-item').forEach(function (item) {
+        var lien = item.querySelector('.titre'), form = item.querySelector('.form-renommer');
+        var champ = form.querySelector('input'), crayon = item.querySelector('.btn-renommer');
+        var ouvrir = function () {
+            lien.hidden = true; form.hidden = false; crayon.hidden = true;
+            champ.value = lien.textContent.trim(); champ.focus(); champ.select();
+        };
+        var fermer = function () { lien.hidden = false; form.hidden = true; crayon.hidden = false; };
+        crayon.addEventListener('click', ouvrir);
+        lien.addEventListener('dblclick', function (e) { e.preventDefault(); ouvrir(); });
+        champ.addEventListener('keydown', function (e) { if (e.key === 'Escape') { fermer(); } });
+        champ.addEventListener('blur', function () { if (!form.hidden) form.requestSubmit(); });
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var titre = champ.value.trim();
+            if (!titre || titre === lien.textContent.trim()) { fermer(); return; }
+            fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.json(); })
+                .then(function (d) { if (d.ok) { lien.textContent = d.titre; lien.title = d.titre; } fermer(); })
+                .catch(function () { form.submit(); });
+        });
+    });
+})();
+</script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const chatMessages = document.getElementById('chatMessages');

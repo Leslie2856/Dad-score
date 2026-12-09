@@ -83,10 +83,8 @@
                         {% elif t.statut == 'ERREUR' %}
                             <span class="tag tag-high" title="{{ t.erreur }}">Échec</span>
                         {% elif t.type_tache == 'ANOMALIE' %}
-                            {% if t.niveau == 'faible' %}<span class="tag tag-low">{{ t.score|floatformat:0 }}/100</span>
-                            {% elif t.niveau == 'moyen' %}<span class="tag tag-mid">{{ t.score|floatformat:0 }}/100</span>
-                            {% elif t.niveau == 'eleve' %}<span class="tag tag-high">{{ t.score|floatformat:0 }}/100</span>{% endif %}
-                            <small class="hist-points">{{ t.nb_points }} anomalie{{ t.nb_points|pluralize }}</small>
+                            {% if t.nb_points %}<span class="tag {% if t.nb_points >= 3 %}tag-high{% else %}tag-mid{% endif %}">{{ t.nb_points }} anomalie{{ t.nb_points|pluralize }}</span>
+                            {% else %}<span class="tag tag-low">Aucune anomalie</span>{% endif %}
                         {% else %}
                             {% if t.nb_points %}<span class="tag tag-high">{{ t.nb_points }} non-conformité{{ t.nb_points|pluralize }}</span>
                             {% else %}<span class="tag tag-low">Conforme</span>{% endif %}

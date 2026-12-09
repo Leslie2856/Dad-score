@@ -7,6 +7,7 @@ main immédiatement, l'utilisateur peut naviguer ailleurs, et le résultat
 apparaît dès qu'il est prêt (polling JS sur /tache/<id>/statut/).
 """
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
@@ -201,7 +202,7 @@ def historique_view(request):
                 if t.score is None and t.marche:
                     t.score = t.marche.dernier_score_anomalie
                 t.niveau = _niveau_risque(t.score)
-                t.nb_points = len(res.get('anomalies_detail') or [])
+                t.nb_points = len(_preparer_affichage_resultat(res).get('anomalies_detail') or [])
             else:
                 t.nb_points = len(conformity_checker.nettoyer_resultat(res).get('anomalies') or [])
 
@@ -1046,6 +1047,20 @@ def chat_view(request):
             return JsonResponse({'error': 'message vide'}, status=400)
 
     return render(request, 'dashboard/chat.html', context)
+
+@login_required
+def renommer_conversation(request, conversation_id):
+    """Renomme une conversation (titre affiché dans la liste de l'assistant)."""
+    conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+    if request.method == 'POST':
+        titre = ' '.join((request.POST.get('titre') or '').split())[:120]
+        if titre:
+            conversation.titre = titre
+            conversation.save(update_fields=['titre'])
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'ok': bool(titre), 'titre': conversation.titre})
+    return redirect(f"{reverse('dashboard:chat')}?conversation_id={conversation.id}")
+
 
 @login_required
 def supprimer_conversation(request, conversation_id):
