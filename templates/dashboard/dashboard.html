@@ -115,12 +115,11 @@
 
     </div>
 
-    <div class="dash-grid grid-top">
-        <section class="chart-card reveal">
+        <section class="chart-card reveal full-card">
             <h4><i class="fas fa-tags"></i> Anomalies relevées par nature</h4>
             <p class="panel-sub">Nombre d'anomalies relevées sur les marchés analysés, selon leur nature.</p>
             {% if types_anomalies %}
-            <ul class="hbar-list">
+            <ul class="hbar-list nature-grid">
                 {% for t, n, w, expl in types_anomalies %}
                 <li>
                     <div class="hbar-head"><span>{{ t }}</span><strong>{{ n }}</strong></div>
@@ -131,27 +130,31 @@
             </ul>
             {% else %}<p class="empty-note">Aucune anomalie relevée.</p>{% endif %}
         </section>
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-triangle-exclamation"></i> Gravité des anomalies</h4>
-            <p class="panel-sub">{{ total_gravites }} anomalie{{ total_gravites|pluralize }} relevée{{ total_gravites|pluralize }} sur les marchés analysés.</p>
-            {% if total_gravites %}
-            <ul class="hbar-list grav-list">
-                {% for cle, lib, n, w in gravites %}
-                <li title="{{ n }} anomalie{{ n|pluralize }} de gravité {{ lib|lower }}">
-                    <div class="hbar-head"><span><span class="dot {% if cle == 'elevee' %}bad{% elif cle == 'moyenne' %}medium{% else %}good{% endif %}"></span> {{ lib }}</span><strong>{{ n }}</strong></div>
-                    <div class="hbar-track grav-{{ cle }}"><span class="grow-w" style="width: {{ w|stringformat:".1f" }}%;"></span></div>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}<p class="empty-note">Aucune anomalie pour ces filtres.</p>{% endif %}
-        </section>
-    </div>
 
-        <section class="chart-card reveal full-card">
+    <div class="dash-grid">
+        <section class="chart-card reveal">
             <h4><i class="fas fa-chart-column"></i> Scores des dernières analyses</h4>
             <p class="panel-sub">Les 15 dernières analyses : chaque barre est un marché, du plus ancien au plus récent.</p>
             <div class="chart-wrapper"><canvas id="scoreChart" role="img" aria-label="Scores des dernières analyses"></canvas></div>
         </section>
+        <section class="chart-card reveal">
+            <h4><i class="fas fa-triangle-exclamation"></i> Gravité des anomalies</h4>
+            <p class="panel-sub">{{ total_gravites }} anomalie{{ total_gravites|pluralize }} relevée{{ total_gravites|pluralize }} sur les marchés analysés.</p>
+            {% if total_gravites %}
+            <div class="risk-donut">
+                <div class="donut-box">
+                    <canvas id="gravDonut" role="img" aria-label="{% for cle, lib, n, w in gravites %}{{ n }} {{ lib|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}"></canvas>
+                    <div class="donut-center"><strong data-count="{{ total_gravites }}">{{ total_gravites }}</strong><span>anomalie{{ total_gravites|pluralize }}</span></div>
+                </div>
+                <ul class="risk-legend">
+                    {% for cle, lib, n, w in gravites %}
+                    <li><span class="dot {% if cle == 'elevee' %}bad{% elif cle == 'moyenne' %}medium{% else %}good{% endif %}"></span><span>{{ lib }}</span><strong>{{ n }}</strong></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% else %}<p class="empty-note">Aucune anomalie pour ces filtres.</p>{% endif %}
+        </section>
+    </div>
 
     <div class="dash-grid dash-grid-even">
         <section class="chart-card reveal">
@@ -196,10 +199,10 @@
     </header>
 
     {% if conformite.total %}
-    <div class="dash-grid dash-grid-even">
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-file-circle-check"></i> Résultat des vérifications</h4>
-            <p class="panel-sub">Avis conformes et avis avec au moins un écart à la réglementation.</p>
+    <section class="chart-card reveal full-card conf-card">
+        <h4><i class="fas fa-file-circle-check"></i> Résultat des vérifications</h4>
+        <p class="panel-sub">Avis conformes, avis avec au moins un écart à la réglementation, et points en cause.</p>
+        <div class="conf-body">
             <div class="risk-donut">
                 <div class="donut-box">
                     <canvas id="confDonut" role="img" aria-label="{{ conformite.conformes }} avis conformes, {{ conformite.non_conformes }} avis avec au moins un écart"></canvas>
@@ -210,24 +213,21 @@
                     <li><span class="dot bad"></span><span>Avec au moins un écart <em>{{ conformite.pct_non_conformes }} %</em></span><strong>{{ conformite.non_conformes }}</strong></li>
                 </ul>
             </div>
-            <p class="conf-note"><i class="fas fa-scale-unbalanced"></i> <span><strong>{{ conformite.nb_nc }}</strong> non-conformité{{ conformite.nb_nc|pluralize }} relevée{{ conformite.nb_nc|pluralize }} au total, soit {{ conformite.nc_par_avis|floatformat:1 }} par avis.</span></p>
-        </section>
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-list-ol"></i> Points non conformes les plus fréquents</h4>
-            <p class="panel-sub">Regroupés par thème, sur l'ensemble des avis vérifiés.</p>
-            {% if conformite.categories %}
-            <ul class="hbar-list">
-                {% for c, n, w in conformite.categories %}
-                <li>
-                    <div class="hbar-head"><span>{{ c }}</span><strong>{{ n }}</strong></div>
-                    <div class="hbar-track grav-elevee"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}<p class="empty-note">Aucune non-conformité relevée : tous les avis vérifiés sont conformes.</p>{% endif %}
-        </section>
-
-    </div>
+            <div class="conf-points">
+                <p class="sim-sub">Points non conformes les plus fréquents</p>
+                {% if conformite.categories %}
+                <ul class="hbar-list">
+                    {% for c, n, w in conformite.categories %}
+                    <li>
+                        <div class="hbar-head"><span>{{ c }}</span><strong>{{ n }}</strong></div>
+                        <div class="hbar-track grav-elevee"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}<p class="empty-note">Aucune non-conformité relevée : tous les avis vérifiés sont conformes.</p>{% endif %}
+            </div>
+        </div>
+    </section>
     {% else %}
     <div class="empty-dashboard small">
         <i class="fas fa-scale-balanced"></i>
@@ -354,6 +354,22 @@
                     plugins: { tooltip: { callbacks: { label: function (c) {
                         var t = risque[0] + risque[1] + risque[2];
                         return pl(c.parsed, 'marché') + ' (' + Math.round(c.parsed / t * 100) + ' %)';
+                    }}}}
+                }
+            });
+        },
+        gravDonut: function (el) {
+            var d = [{% for cle, lib, n, w in gravites %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}];
+            new Chart(el, {
+                type: 'doughnut',
+                data: { labels: ['Élevée', 'Moyenne', 'Faible'],
+                        datasets: [{ data: d, backgroundColor: [ROUGE, AMBRE, VERT], borderColor: '#fff', borderWidth: 3, hoverOffset: 6 }] },
+                options: {
+                    cutout: '70%',
+                    animation: { animateRotate: true, animateScale: true, duration: 1100, easing: 'easeOutCubic' },
+                    plugins: { tooltip: { callbacks: { label: function (c) {
+                        var t = d.reduce(function (x, y) { return x + y; }, 0);
+                        return c.parsed + ' anomalie' + (c.parsed > 1 ? 's' : '') + ' (' + Math.round(c.parsed / t * 100) + ' %)';
                     }}}}
                 }
             });

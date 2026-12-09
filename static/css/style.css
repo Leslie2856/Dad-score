@@ -1680,3 +1680,18 @@ html { scroll-behavior: smooth; }
 .grid-top { align-items: start; }
 .conf-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--red-soft); color: #7E1018; font-size: 0.93rem; }
 .conf-note i { margin-top: 3px; }
+
+/* Alignement des cartes : même hauteur par ligne, contenu qui remplit la carte */
+.dash-grid { align-items: stretch; }
+.dash-grid > .chart-card { display: flex; flex-direction: column; }
+.dash-grid > .chart-card .chart-wrapper { flex: 1 1 auto; height: auto; min-height: 250px; }
+.dash-grid > .chart-card > .risk-donut { flex: 1 1 auto; align-content: center; }
+.dash-grid > .chart-card > .risk-callout { margin-top: 18px; }
+.nature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; row-gap: 18px; }
+@media (max-width: 900px) { .nature-grid { grid-template-columns: minmax(0, 1fr); } }
+.conf-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.conf-points { border-left: 1px solid var(--line); padding-left: 40px; }
+@media (max-width: 900px) {
+    .conf-body { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .conf-points { border-left: none; padding-left: 0; border-top: 1px solid var(--line); padding-top: 20px; }
+}
