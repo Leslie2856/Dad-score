@@ -96,6 +96,7 @@ _MENTIONS = [
     re.compile(r"\s*<sup>.*?</sup>", re.S),                          # anciennes citations liées
     re.compile(r"\s*\[\s*S\d+(?:\s*[,;]\s*S?\d+)*\s*\]"),            # [S1], [S1, S2]
     re.compile(r"\s*[\[(]\s*(?:Document|Source|Sources|Fichier)\s*:[^\])\n]*[\])]", re.I),
+    re.compile(r"\s*\(\s*[,;\s]*\)"),                              # « (,) » laissé après retrait
     re.compile(r"^\s*[-*]?\s*\**(?:Source|Sources)\s*\**\s*:.*$", re.I | re.M),  # lignes « Source : … »
 ]
 

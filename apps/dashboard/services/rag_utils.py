@@ -203,6 +203,75 @@ def _hits_textes_en_vigueur(query_text: str, n_par_texte: int = 2) -> list:
     return hits
 
 
+# ------------------------------------------------------------
+# Articles clés du décret 2024-1748 selon le thème de la question
+# (la recherche sémantique seule ne retrouve pas toujours le tableau des seuils)
+# ------------------------------------------------------------
+TEXTE_PRINCIPAL = "2024-1748"
+_ARTICLES_PAR_THEME = [
+    (r"seuil|demande de prix|cotation|appel d.offres|proc[ée]dure|consultation de consultants|"
+     r"demande de propositions|[àa] partir de quel montant|quel montant", ("6",)),
+    (r"d[ée]lai|combien de jours|date limite", ("95", "97")),
+    (r"garantie|caution", ("100",)),
+    (r"avenant", ("176",)),
+    (r"avance", ("197",)),
+    (r"anormalement bas", ("115",)),
+    (r"entente directe|gr[ée] [àa] gr[ée]", ("80", "81")),
+]
+_CACHE_MORCEAUX_PRINCIPAL = None
+
+
+def question_reglementaire(question: str) -> bool:
+    q = (question or "").lower()
+    return any(re.search(motif, q) for motif, _ in _ARTICLES_PAR_THEME) or bool(
+        re.search(r"\b(d[ée]cret|loi|article|texte|r[ée]glement)", q))
+
+
+def _morceaux_texte_principal():
+    global _CACHE_MORCEAUX_PRINCIPAL
+    if _CACHE_MORCEAUX_PRINCIPAL is None:
+        _CACHE_MORCEAUX_PRINCIPAL = ("", {})
+        try:
+            from .vector_store import get_collection
+            fichiers = [f for f in _fichiers_en_vigueur() if TEXTE_PRINCIPAL in f]
+            if fichiers:
+                res = get_collection(REGLEMENTATION_COLLECTION).get(
+                    where={"filename": fichiers[0]}, include=["documents", "metadatas"])
+                morceaux = {int(m["chunk_id"]): d for d, m in
+                            zip(res.get("documents") or [], res.get("metadatas") or [])
+                            if m and m.get("chunk_id") is not None}
+                _CACHE_MORCEAUX_PRINCIPAL = (fichiers[0], morceaux)
+        except Exception as e:
+            logger.warning(f"Décret {TEXTE_PRINCIPAL} introuvable : {e}")
+    return _CACHE_MORCEAUX_PRINCIPAL
+
+
+def articles_thematiques(question: str, max_articles: int = 3) -> list:
+    """Articles entiers du décret 2024-1748 utiles à la question (seuils -> article 6, etc.)."""
+    from .texte_reglementaire import article_complet, nettoyer_texte
+    q = (question or "").lower()
+    numeros = []
+    for motif, nums in _ARTICLES_PAR_THEME:
+        if re.search(motif, q):
+            numeros += [n for n in nums if n not in numeros]
+    numeros += [n for n in re.findall(r"article\s+(\d+)", q) if n not in numeros]
+    if not numeros:
+        return []
+    fichier, morceaux = _morceaux_texte_principal()
+    resultats = []
+    for num in numeros[:max_articles]:
+        rx = re.compile(r"(?:^\s*Article\s+" + num + r"\b(?!\s*\d)|\bArticle\s+" + num
+                        + r"\s*(?:bis|ter)?\s*[:.\-–])")
+        for n in sorted(morceaux):
+            if rx.search(morceaux[n] or ""):
+                texte = article_complet(morceaux, n)
+                if texte:
+                    resultats.append({"filename": fichier, "chunk": n, "article": num,
+                                      "text": nettoyer_texte(texte)})
+                break
+    return resultats
+
+
 def _passages_etendus(hits: list, max_passages: int = 7, max_caracteres: int = 16000) -> list:
     """Regroupe les extraits par fichier, ajoute les morceaux voisins (précédent et suivant),
     recolle les morceaux consécutifs et corrige le texte. Garde l'ordre de pertinence."""
@@ -276,6 +345,40 @@ def build_rag_context(
     except Exception as e:
         logger.exception(f"Erreur recherche mot-clé réglementation : {e}")
 
+    # 1. ARTICLES CLÉS DU DÉCRET EN VIGUEUR selon le thème (seuils, délais, garanties…)
+    couverts = set()
+    try:
+        articles = articles_thematiques(query_text)
+        if articles:
+            parts.append("\n### Articles du décret n°2024-1748 (texte en vigueur, à utiliser en priorité) ###")
+            for a in articles:
+                sid = _register_source(sources, "reglementation", _label_fichier(a["filename"]),
+                                       file=a["filename"], chunk=a["chunk"])
+                parts.append(f"- [{sid}] {a['text']}")
+                couverts.update((a["filename"], a["chunk"] + k) for k in range(-1, 4))
+    except Exception as e:
+        logger.exception(f"Erreur articles thématiques : {e}")
+
+    # 2. RÉGLEMENTATION (recherche sémantique)
+    #    - recherche générale + recherche dans les textes en vigueur (décret 2024-1748, loi 2024-005…)
+    #    - chaque extrait est complété par le morceau précédent et le suivant (articles entiers)
+    #    - texte corrigé des erreurs de numérisation avant d'être lu par le modèle
+    try:
+        hits = query_collection(REGLEMENTATION_COLLECTION, query_text,
+                                n_results=n_reglementation, embed_fn=embed_query_bge)
+        hits += _hits_textes_en_vigueur(query_text, n_par_texte=2)
+        hits = [h for h in hits if ((h.get("metadata") or {}).get("filename"),
+                                    int((h.get("metadata") or {}).get("chunk_id", -99))) not in couverts]
+        passages = _passages_etendus(hits, max_passages=n_reglementation + 3, max_caracteres=16000)
+        if passages:
+            parts.append("\n### Extraits réglementaires pertinents ###")
+            for p in passages:
+                sid = _register_source(sources, "reglementation", _label_fichier(p["filename"]),
+                                       file=p["filename"], chunk=p["chunk"], id=p.get("id"))
+                parts.append(f"- [{sid}] (Source : {_label_fichier(p['filename'])}) {p['text']}")
+    except Exception as e:
+        logger.error(f"Erreur requête réglementation : {e}")
+
     # 1. CORPUS FAISS (quotidiens des marchés publics)
     try:
         faiss_hits = search_faiss(query_text, top_k=n_corpus, min_score=0.20)
@@ -292,24 +395,6 @@ def build_rag_context(
                 parts.append(f"- [{sid}] (Source : {label}) {h['text']}")
     except Exception as e:
         logger.exception(f"Erreur recherche FAISS : {e}")
-
-    # 2. RÉGLEMENTATION (recherche sémantique)
-    #    - recherche générale + recherche dans les textes en vigueur (décret 2024-1748, loi 2024-005…)
-    #    - chaque extrait est complété par le morceau précédent et le suivant (articles entiers)
-    #    - texte corrigé des erreurs de numérisation avant d'être lu par le modèle
-    try:
-        hits = query_collection(REGLEMENTATION_COLLECTION, query_text,
-                                n_results=n_reglementation, embed_fn=embed_query_bge)
-        hits += _hits_textes_en_vigueur(query_text, n_par_texte=2)
-        passages = _passages_etendus(hits, max_passages=n_reglementation + 3, max_caracteres=16000)
-        if passages:
-            parts.append("\n### Extraits réglementaires pertinents ###")
-            for p in passages:
-                sid = _register_source(sources, "reglementation", _label_fichier(p["filename"]),
-                                       file=p["filename"], chunk=p["chunk"], id=p.get("id"))
-                parts.append(f"- [{sid}] (Source : {_label_fichier(p['filename'])}) {p['text']}")
-    except Exception as e:
-        logger.error(f"Erreur requête réglementation : {e}")
 
     # 3. HISTORIQUE DES MARCHÉS
     try:
@@ -380,6 +465,11 @@ def build_user_documents_context(
     # ========================================================
     # Question générale — contexte réduit
     # ========================================================
+
+    elif question_reglementaire(query_text):
+        # question sur les textes : les documents récents de l'utilisateur ne feraient que
+        # brouiller la réponse (et prendre la place des articles utiles)
+        return ""
 
     else:
 

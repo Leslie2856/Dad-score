@@ -346,6 +346,14 @@ Fournissez une analyse complète et structurée de ce document, en vous appuyant
     retournez toutes les références trouvées dans le contexte pertinent
     et évitez les doublons.
 
+    TEXTES RÉGLEMENTAIRES :
+    - Le décret n°2024-1748/PRES/PM/MEF du 31 décembre 2024 est le texte en vigueur sur la
+      passation des marchés ; il remplace le décret 2017-049. Quand la section « Articles du
+      décret n°2024-1748 » est présente, répondez à partir de ces articles, en citant leur numéro.
+    - Pour une question sur les seuils, donnez un tableau (Procédure | Type d'autorité
+      contractante | Seuil) en reprenant exactement les montants de l'article 6.
+    - Ne donnez jamais de chiffre « à titre d'exemple » qui ne figure pas dans le contexte.
+
     SOURCES :
     Les extraits du contexte commencent par un identifiant technique [S1], [S2]… :
     ne le recopiez jamais. N'indiquez pas de sources, de noms de fichiers, ni de
