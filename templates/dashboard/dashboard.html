@@ -196,30 +196,22 @@
     </header>
 
     {% if conformite.total %}
-    <section class="kpi-strip kpi-strip-3" aria-label="Indicateurs de conformité">
-        <div class="kpi reveal">
-            <span class="kpi-icon"><i class="fas fa-file-circle-check"></i></span>
-            <span class="kpi-label">Avis vérifiés</span>
-            <span class="kpi-value"><span data-count="{{ conformite.total }}">{{ conformite.total }}</span></span>
-            <div class="conf-split" title="{{ conformite.conformes }} conforme{{ conformite.conformes|pluralize }}, {{ conformite.non_conformes }} non conforme{{ conformite.non_conformes|pluralize }}">
-                <span class="ok grow-w" style="width: {{ conformite.pct_conformes }}%"></span>
-            </div>
-        </div>
-        <div class="kpi reveal">
-            <span class="kpi-icon ok"><i class="fas fa-circle-check"></i></span>
-            <span class="kpi-label">Avis conformes</span>
-            <span class="kpi-value"><span data-count="{{ conformite.conformes }}">{{ conformite.conformes }}</span><small>soit {{ conformite.pct_conformes }} %</small></span>
-            <span class="tag tag-neutral">{{ conformite.non_conformes }} avis avec au moins un écart</span>
-        </div>
-        <div class="kpi reveal {% if conformite.nb_nc %}is-alert{% endif %}">
-            <span class="kpi-icon alert"><i class="fas fa-scale-unbalanced"></i></span>
-            <span class="kpi-label">Non-conformités relevées</span>
-            <span class="kpi-value"><span data-count="{{ conformite.nb_nc }}">{{ conformite.nb_nc }}</span></span>
-            <span class="tag tag-neutral">{{ conformite.nc_par_avis|floatformat:1 }} par avis</span>
-        </div>
-    </section>
-
     <div class="dash-grid dash-grid-even">
+        <section class="chart-card reveal">
+            <h4><i class="fas fa-file-circle-check"></i> Résultat des vérifications</h4>
+            <p class="panel-sub">Avis conformes et avis avec au moins un écart à la réglementation.</p>
+            <div class="risk-donut">
+                <div class="donut-box">
+                    <canvas id="confDonut" role="img" aria-label="{{ conformite.conformes }} avis conformes, {{ conformite.non_conformes }} avis avec au moins un écart"></canvas>
+                    <div class="donut-center"><strong data-count="{{ conformite.total }}">{{ conformite.total }}</strong><span>avis vérifié{{ conformite.total|pluralize }}</span></div>
+                </div>
+                <ul class="risk-legend">
+                    <li><span class="dot good"></span><span>Conformes <em>{{ conformite.pct_conformes }} %</em></span><strong>{{ conformite.conformes }}</strong></li>
+                    <li><span class="dot bad"></span><span>Avec au moins un écart <em>{{ conformite.pct_non_conformes }} %</em></span><strong>{{ conformite.non_conformes }}</strong></li>
+                </ul>
+            </div>
+            <p class="conf-note"><i class="fas fa-scale-unbalanced"></i> <span><strong>{{ conformite.nb_nc }}</strong> non-conformité{{ conformite.nb_nc|pluralize }} relevée{{ conformite.nb_nc|pluralize }} au total, soit {{ conformite.nc_par_avis|floatformat:1 }} par avis.</span></p>
+        </section>
         <section class="chart-card reveal">
             <h4><i class="fas fa-list-ol"></i> Points non conformes les plus fréquents</h4>
             <p class="panel-sub">Regroupés par thème, sur l'ensemble des avis vérifiés.</p>
@@ -234,20 +226,7 @@
             </ul>
             {% else %}<p class="empty-note">Aucune non-conformité relevée : tous les avis vérifiés sont conformes.</p>{% endif %}
         </section>
-        <section class="chart-card reveal">
-            <h4><i class="fas fa-book"></i> Textes réglementaires les plus invoqués</h4>
-            <p class="panel-sub">Textes sur lesquels s'appuient les non-conformités relevées.</p>
-            {% if conformite.textes %}
-            <ul class="hbar-list">
-                {% for t, n, w in conformite.textes %}
-                <li>
-                    <div class="hbar-head"><span title="{{ t }}">{{ t }}</span><strong>{{ n }}</strong></div>
-                    <div class="hbar-track"><span class="grow-w" style="width: {{ w|stringformat:".0f" }}%;"></span></div>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}<p class="empty-note">Aucun texte invoqué pour l'instant.</p>{% endif %}
-        </section>
+
     </div>
     {% else %}
     <div class="empty-dashboard small">
@@ -375,6 +354,22 @@
                     plugins: { tooltip: { callbacks: { label: function (c) {
                         var t = risque[0] + risque[1] + risque[2];
                         return pl(c.parsed, 'marché') + ' (' + Math.round(c.parsed / t * 100) + ' %)';
+                    }}}}
+                }
+            });
+        },
+        confDonut: function (el) {
+            var d = [{{ conformite.conformes|default:0 }}, {{ conformite.non_conformes|default:0 }}];
+            new Chart(el, {
+                type: 'doughnut',
+                data: { labels: ['Conformes', 'Avec au moins un écart'],
+                        datasets: [{ data: d, backgroundColor: [VERT, ROUGE], borderColor: '#fff', borderWidth: 3, hoverOffset: 6 }] },
+                options: {
+                    cutout: '70%',
+                    animation: { animateRotate: true, animateScale: true, duration: 1100, easing: 'easeOutCubic' },
+                    plugins: { tooltip: { callbacks: { label: function (c) {
+                        var t = d[0] + d[1];
+                        return c.parsed + ' avis (' + Math.round(c.parsed / t * 100) + ' %)';
                     }}}}
                 }
             });

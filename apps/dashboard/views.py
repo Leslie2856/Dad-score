@@ -480,6 +480,7 @@ def dashboard_view(request):
         'conformes': nb_conf_ok,
         'non_conformes': nb_conf - nb_conf_ok,
         'pct_conformes': round(nb_conf_ok / nb_conf * 100) if nb_conf else 0,
+        'pct_non_conformes': (100 - round(nb_conf_ok / nb_conf * 100)) if nb_conf else 0,
         'nb_nc': nb_nc,
         'nc_par_avis': (nb_nc / nb_conf) if nb_conf else 0,
         'categories': [(c, n, n / max_cat * 100) for c, n in cat_top],

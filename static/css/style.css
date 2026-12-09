@@ -1678,3 +1678,5 @@ html { scroll-behavior: smooth; }
 .hbar-expl { color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin-top: 2px; max-width: 75ch; }
 .hbar-list:has(.hbar-expl) { gap: 16px; }
 .grid-top { align-items: start; }
+.conf-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--red-soft); color: #7E1018; font-size: 0.93rem; }
+.conf-note i { margin-top: 3px; }
