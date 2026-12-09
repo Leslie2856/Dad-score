@@ -213,14 +213,14 @@ document.addEventListener('DOMContentLoaded', function () {
     var labels = {{ chart_labels|safe }};
     var dates = {{ chart_dates|safe }};
     var scores = {{ chart_scores|safe }};
-    var couleur = function (s) { return s >= 70 ? '#0B7A43' : (s >= 40 ? '#B4532A' : '#C21E2B'); };
+    var couleur = function (s) { return s >= 70 ? '#1E8A4C' : (s >= 40 ? '#B7791F' : '#C8332F'); };
     var seuil = function (v, c) {
         return { type: 'line', data: scores.map(function () { return v; }), borderColor: c, borderWidth: 1,
                  borderDash: [5, 4], pointRadius: 0, pointHitRadius: 0, fill: false, order: 0 };
     };
 
     Chart.defaults.font.family = "'Source Sans 3', 'Segoe UI', Arial, sans-serif";
-    Chart.defaults.color = '#56665D';
+    Chart.defaults.color = '#586174';
 
     new Chart(document.getElementById('scoreChart'), {
         data: {

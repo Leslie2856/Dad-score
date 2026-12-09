@@ -4,50 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Connexion · DAD-SCORE</title>
-    <meta name="theme-color" content="#0F2E24">
+    <meta name="theme-color" content="#0A1630">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.3">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.4">
     <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
 </head>
 <body class="login-page">
     <div class="login-container">
-        <section class="login-aside" aria-label="Présentation">
-            <div class="login-brand">
-                <img class="logo-mark" src="{% static 'img/logo-dadscore-mark.png' %}" alt="Logo DAD-SCORE">
-                <strong>DAD-SCORE</strong>
-            </div>
-
-            <div class="login-pitch">
-                <h2>Des marchés publics plus transparents, dossier par dossier.</h2>
-                <p>Analysez les résultats provisoires, vérifiez les avis au regard des textes de l'ARCOP et interrogez l'historique des marchés du Burkina Faso.</p>
-
-                <ul class="login-points">
-                    <li>
-                        <i class="fas fa-magnifying-glass-chart"></i>
-                        <div><strong>Détection d'anomalies</strong><span>Ententes, identifiants partagés, montants atypiques.</span></div>
-                    </li>
-                    <li>
-                        <i class="fas fa-scale-balanced"></i>
-                        <div><strong>Conformité réglementaire</strong><span>Garanties, seuils et délais comparés aux textes en vigueur.</span></div>
-                    </li>
-                    <li>
-                        <i class="fas fa-comments"></i>
-                        <div><strong>Assistant</strong><span>Questions sur les marchés passés et la réglementation.</span></div>
-                    </li>
-                </ul>
-            </div>
-
-            <p class="login-aside-foot">Outil d'aide au contrôle · Les résultats sont à confirmer par un agent habilité.</p>
+        <section class="login-aside" aria-label="DAD-SCORE">
+            <img class="login-logo" src="{% static 'img/logo-dadscore.png' %}" alt="DAD-SCORE, des marchés publics plus transparents">
+            <p class="login-aside-foot">Outil d'aide au contrôle des marchés publics du Burkina Faso</p>
         </section>
 
         <main class="login-main">
             <div class="login-box">
                 <div class="login-header">
                     <h1>Connexion</h1>
-                    <p class="login-subtitle">Accédez à votre espace avec votre adresse email.</p>
+                    <p class="login-subtitle">Entrez votre adresse email et votre mot de passe.</p>
                 </div>
 
                 {% if messages %}
