@@ -24,6 +24,8 @@
     .verdict-label.high { color: #A0151F; }
 
     .export-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .anomalies-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .anomalies-head h4 { margin-bottom: 0; }
     .export-actions .btn { padding: 10px 16px; font-size: 0.93rem; }
     .export-actions .fa-file-excel { color: #1D6F42; }
     .export-actions .fa-file-csv { color: var(--green); }
@@ -166,40 +168,6 @@
     {% if resultat %}
     <div class="resultats-wrapper">
 
-        <section class="result-summary-card" aria-label="Verdict">
-            <div class="verdict">
-                <div class="score-dial {% if resultat.score >= 70 %}low{% elif resultat.score >= 40 %}mid{% else %}high{% endif %}"
-                     style="--pct: {{ resultat.score|floatformat:0 }};" role="img" aria-label="Score {{ resultat.score|floatformat:0 }} sur 100">
-                    <div class="score-dial-inner">
-                        <span class="score-value">{{ resultat.score|floatformat:0 }}</span>
-                        <span class="score-max">sur 100</span>
-                    </div>
-                </div>
-                <div class="result-marche-info">
-                    {% if resultat.score >= 70 %}<p class="verdict-label low">Faible risque</p>
-                    {% elif resultat.score >= 40 %}<p class="verdict-label mid">À vérifier</p>
-                    {% else %}<p class="verdict-label high">Risque élevé</p>{% endif %}
-                    <h3>{{ marche.reference|default:"Marché analysé" }}</h3>
-                    <p class="result-entite">{{ marche.entite|default:"Entité non renseignée" }}</p>
-                    <div class="result-tags">
-                        <span class="result-tag {% if resultat.anomalies_detail %}tag-bad{% else %}tag-good{% endif %}">
-                            {{ resultat.anomalies_detail|length }} anomalie{{ resultat.anomalies_detail|length|pluralize }}
-                        </span>
-                        {% if marches_similaires %}
-                        <span class="result-tag">{{ marches_similaires|length }} marché{{ marches_similaires|length|pluralize }} similaire{{ marches_similaires|length|pluralize }}</span>
-                        {% endif %}
-                        {% if resultat.rag_context_used %}<span class="result-tag">Textes réglementaires consultés</span>{% endif %}
-                    </div>
-                </div>
-            </div>
-            {% if marche %}
-            <div class="export-actions">
-                <a href="{% url 'dashboard:export_excel' marche.id %}" class="btn btn-secondary"><i class="fas fa-file-excel"></i> Rapport Excel</a>
-                <a href="{% url 'dashboard:export_csv' marche.id %}" class="btn btn-secondary"><i class="fas fa-file-csv"></i> CSV</a>
-            </div>
-            {% endif %}
-        </section>
-
         {% if resultat.resume %}
         <section class="result-summary-text">
             <h4><i class="fas fa-align-left"></i> En résumé</h4>
@@ -208,7 +176,15 @@
         {% endif %}
 
         <section class="result-panel" aria-labelledby="titre-anomalies">
-            <h4 id="titre-anomalies"><i class="fas fa-triangle-exclamation"></i> Anomalies relevées <span class="count-pill">{{ resultat.anomalies_detail|length }}</span></h4>
+            <div class="anomalies-head">
+                <h4 id="titre-anomalies"><i class="fas fa-triangle-exclamation"></i> Anomalies relevées <span class="count-pill">{{ resultat.anomalies_detail|length }}</span></h4>
+                {% if marche %}
+                <div class="export-actions">
+                    <a href="{% url 'dashboard:export_excel' marche.id %}" class="btn btn-secondary"><i class="fas fa-file-excel"></i> Rapport Excel</a>
+                    <a href="{% url 'dashboard:export_csv' marche.id %}" class="btn btn-secondary"><i class="fas fa-file-csv"></i> CSV</a>
+                </div>
+                {% endif %}
+            </div>
             {% if resultat.anomalies_detail %}
                 <div class="das-gravite-resume">
                     <button type="button" class="das-gravite-chip tout actif" data-g="">Toutes ({{ resultat.anomalies_detail|length }})</button>

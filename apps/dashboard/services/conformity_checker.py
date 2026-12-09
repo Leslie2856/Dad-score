@@ -30,6 +30,15 @@ Textes en vigueur : si deux textes se contredisent, applique le plus récent. Le
 n°2024-1748/PRES/PM/MEF remplace le décret n°2017-049/PRES/PM/MINEFID : n'utilise l'ancien
 décret que pour un point que le décret de 2024 ne traite pas.
 
+Contrôles à faire systématiquement, chiffres à l'appui :
+- Procédure : selon la nature (travaux, fournitures et services courants, prestations intellectuelles),
+  le type d'autorité contractante et le montant prévisionnel (par lot ET au total), la procédure
+  choisie est-elle celle prévue par les seuils ?
+- Garantie de soumission : pour CHAQUE lot, calcule garantie ÷ montant prévisionnel du lot, en %,
+  et compare à la fourchette fixée par le texte.
+- Délai de dépôt : compte les jours entre la date de l'avis (ou de publication) et la date limite
+  de dépôt, et compare au minimum fixé pour la procédure qui aurait dû s'appliquer.
+
 Méthode : raisonne d'abord dans le champ "analyse" (il ne sera jamais montré à l'utilisateur).
 Vérifie chaque point un par un. Ne place dans "anomalies" QUE les points dont tu es certain qu'ils
 contredisent un texte fourni. Si ton raisonnement conclut qu'un point est conforme, ou que les textes
@@ -87,6 +96,47 @@ def _fichiers_prioritaires() -> list:
 
 
 _CACHE_PRIORITAIRES = None
+
+
+# Articles toujours transmis au modèle (repérés dans le texte des textes prioritaires) :
+# seuils des procédures, délais de réception des offres, garantie de soumission.
+ARTICLES_CLES = (
+    r"Article\s*6\s*[:.\-–]",
+    r"Article\s*95\b(?!\s*\d)",
+    r"Article\s*100\b(?!\s*\d)",
+    r"garantie de soumission[\s\S]{0,400}(trois pour cent|3\s*%)",
+)
+
+
+def _articles_cles() -> list:
+    """Extraits des articles clés des textes en vigueur, sous forme de « hits »."""
+    global _CACHE_ARTICLES_CLES
+    if _CACHE_ARTICLES_CLES is not None:
+        return _CACHE_ARTICLES_CLES
+    import re
+    trouves = []
+    try:
+        from .vector_store import get_collection
+        collection = get_collection(REGLEMENTATION_COLLECTION)
+        for f in _fichiers_prioritaires():
+            res = collection.get(where={"filename": f}, include=["documents", "metadatas"])
+            morceaux = sorted(
+                ((int(m["chunk_id"]), d, m) for d, m in zip(res.get("documents") or [], res.get("metadatas") or [])
+                 if m and m.get("chunk_id") is not None),
+                key=lambda x: x[0])
+            for motif in ARTICLES_CLES:
+                rx = re.compile(motif, re.I)
+                for n, doc, meta in morceaux:
+                    if rx.search(doc or ""):
+                        trouves.append({"text": doc, "metadata": meta, "id": f"{f}#{n}"})
+                        break
+    except Exception as e:
+        logger.warning(f"Articles clés introuvables : {e}")
+    _CACHE_ARTICLES_CLES = trouves
+    return trouves
+
+
+_CACHE_ARTICLES_CLES = None
 
 
 def _collect_hits(n_par_requete: int = 3) -> list:
@@ -199,7 +249,7 @@ def _fusionner(morceaux: list) -> str:
 
 
 def check_conformity(document_text: str) -> dict:
-    hits = _collect_hits()
+    hits = _articles_cles() + _collect_hits()
 
     if not hits:
         logger.warning("REGLEMENTATION_COLLECTION vide sur les requêtes ciblées — vérifiez l'import ARCOP.")
