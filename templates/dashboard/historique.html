@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% load dashboard_extras %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div class="page-title"><h2>Historique</h2></div>
+        <p class="page-description">Toutes vos analyses, des plus récentes aux plus anciennes. Ouvrez-en une pour revoir son résultat complet.</p>
+    </div>
+
+    {% if total %}
+    <form class="filter-bar filter-bar-hist" method="get" action="" aria-label="Filtres de l'historique">
+        <div class="filter-field filter-search">
+            <label for="h-q">Rechercher</label>
+            <div class="filter-input-icon">
+                <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+                <input type="search" id="h-q" name="q" value="{{ filtres.q }}" placeholder="Nom du fichier, référence ou entité">
+            </div>
+        </div>
+        <div class="filter-field">
+            <label for="h-type">Type d'analyse</label>
+            <select id="h-type" name="type">
+                {% for v, l in choix_types %}<option value="{{ v }}" {% if filtres.type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="filter-field">
+            <label for="h-statut">Statut</label>
+            <select id="h-statut" name="statut">
+                {% for v, l in choix_statuts %}<option value="{{ v }}" {% if filtres.statut == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">Appliquer</button>
+            {% if nb_filtres_actifs %}<a class="btn btn-secondary" href="{% url 'dashboard:historique' %}">Effacer</a>{% endif %}
+        </div>
+    </form>
+
+    {% if page_obj.paginator.count %}
+    <section class="recent-analyses" aria-label="Analyses">
+        <div class="hist-head">
+            <h4><i class="fas fa-clock-rotate-left"></i> {{ page_obj.paginator.count }} analyse{{ page_obj.paginator.count|pluralize }}</h4>
+            {% if nb_filtres_actifs %}<span class="panel-sub">sur {{ total }} au total</span>{% endif %}
+        </div>
+        <table class="data-table hist-table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Analyse</th>
+                    <th scope="col">Marché</th>
+                    <th scope="col">Résultat</th>
+                    <th scope="col"><span class="sr-only">Ouvrir</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in page_obj %}
+                <tr>
+                    <td class="cell-muted hist-date">
+                        <span>{{ t.date_creation|date:"d/m/Y" }}</span>
+                        <small>{{ t.date_creation|date:"H:i" }}</small>
+                    </td>
+                    <td class="hist-doc">
+                        <span class="hist-type {% if t.type_tache == 'CONFORMITE' %}conf{% endif %}">
+                            <i class="fas {% if t.type_tache == 'CONFORMITE' %}fa-scale-balanced{% else %}fa-magnifying-glass-chart{% endif %}" aria-hidden="true"></i>
+                            {% if t.type_tache == 'CONFORMITE' %}Conformité{% else %}Anomalies{% endif %}
+                        </span>
+                        <span class="hist-file" title="{{ t.nom_fichier }}">{{ t.nom_fichier|truncatechars:52 }}</span>
+                    </td>
+                    <td class="hist-marche">
+                        {% if t.marche %}
+                        <span class="cell-ref" title="{{ t.marche.reference }}">{{ t.marche.reference|premiere_ref|default:"Sans référence"|truncatechars:42 }}</span>
+                        {% with n=t.marche.reference|autres_refs %}{% if n %}<span class="tag tag-neutral">+{{ n }} lot{{ n|pluralize }}</span>{% endif %}{% endwith %}
+                        <small>{{ t.marche.entite|default:"Entité non renseignée"|truncatechars:50 }}</small>
+                        {% else %}<span class="cell-muted">—</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if t.statut == 'EN_COURS' %}
+                            <span class="tag tag-neutral"><i class="fas fa-spinner fa-spin"></i> En cours</span>
+                        {% elif t.statut == 'ERREUR' %}
+                            <span class="tag tag-high" title="{{ t.erreur }}">Échec</span>
+                        {% elif t.type_tache == 'ANOMALIE' %}
+                            {% if t.niveau == 'faible' %}<span class="tag tag-low">{{ t.score|floatformat:0 }}/100</span>
+                            {% elif t.niveau == 'moyen' %}<span class="tag tag-mid">{{ t.score|floatformat:0 }}/100</span>
+                            {% elif t.niveau == 'eleve' %}<span class="tag tag-high">{{ t.score|floatformat:0 }}/100</span>{% endif %}
+                            <small class="hist-points">{{ t.nb_points }} anomalie{{ t.nb_points|pluralize }}</small>
+                        {% else %}
+                            {% if t.nb_points %}<span class="tag tag-high">{{ t.nb_points }} non-conformité{{ t.nb_points|pluralize }}</span>
+                            {% else %}<span class="tag tag-low">Conforme</span>{% endif %}
+                        {% endif %}
+                    </td>
+                    <td class="hist-open">
+                        {% if t.statut != 'ERREUR' %}
+                        <a class="btn btn-secondary btn-sm" href="{% if t.type_tache == 'CONFORMITE' %}{% url 'dashboard:conformite' %}{% else %}{% url 'dashboard:detection_anomalie' %}{% endif %}?tache={{ t.id }}">Ouvrir</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% if page_obj.has_other_pages %}
+        <nav class="pagination" aria-label="Pages">
+            {% if page_obj.has_previous %}<a class="btn btn-secondary btn-sm" href="?{{ query_sans_page }}{% if query_sans_page %}&amp;{% endif %}page={{ page_obj.previous_page_number }}"><i class="fas fa-chevron-left"></i> Précédentes</a>{% endif %}
+            <span class="cell-muted">Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a class="btn btn-secondary btn-sm" href="?{{ query_sans_page }}{% if query_sans_page %}&amp;{% endif %}page={{ page_obj.next_page_number }}">Suivantes <i class="fas fa-chevron-right"></i></a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+    {% else %}
+    <div class="empty-dashboard">
+        <i class="fas fa-filter-circle-xmark"></i>
+        <h3>Aucune analyse ne correspond à ces filtres</h3>
+        <p>Modifiez la recherche ou retirez un filtre.</p>
+        <a href="{% url 'dashboard:historique' %}" class="btn btn-secondary">Effacer les filtres</a>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div class="empty-dashboard">
+        <i class="fas fa-clock-rotate-left"></i>
+        <h3>Aucune analyse pour l'instant</h3>
+        <p>Chaque document que vous analysez apparaîtra ici, avec son résultat.</p>
+        <a href="{% url 'dashboard:detection_anomalie' %}" class="btn-analyser-rapide"><i class="fas fa-magnifying-glass-chart"></i> Analyser un document</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

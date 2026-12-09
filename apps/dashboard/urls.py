@@ -9,6 +9,7 @@ app_name = 'dashboard'
 urlpatterns = [
     path('', views.accueil_view, name='accueil'),
     path('tableau-de-bord/', views.dashboard_view, name='dashboard'),
+    path('historique/', views.historique_view, name='historique'),
     path('detection-anomalie/', views.detection_anomalie_view, name='detection_anomalie'),
     path('detection-anomalie/export/excel/<uuid:marche_id>/', views.export_excel_view, name='export_excel'),
     path('detection-anomalie/export/csv/<uuid:marche_id>/', views.export_csv_view, name='export_csv'),

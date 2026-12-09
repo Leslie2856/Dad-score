@@ -43,3 +43,22 @@ def heure_message(value):
     if dt.date() == timezone.localdate():
         return dt.strftime("Aujourd'hui à %H:%M")
     return dt.strftime("%d/%m/%Y à %H:%M")
+
+
+def _references(valeur):
+    if not valeur:
+        return []
+    return [r.strip() for r in str(valeur).split(',') if r.strip()]
+
+
+@register.filter(name='premiere_ref')
+def premiere_ref(valeur):
+    """Première référence d'un marché qui en regroupe plusieurs."""
+    refs = _references(valeur)
+    return refs[0] if refs else ''
+
+
+@register.filter(name='autres_refs')
+def autres_refs(valeur):
+    """Nombre de références supplémentaires (0 s'il n'y en a qu'une)."""
+    return max(len(_references(valeur)) - 1, 0)

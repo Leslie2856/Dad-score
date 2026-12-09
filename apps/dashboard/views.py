@@ -74,18 +74,150 @@ def _nettoyer_taches_orphelines(user):
             t.save()
 
 
+def _uuid_valide(valeur):
+    import uuid
+    try:
+        uuid.UUID(str(valeur))
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 @login_required
 def accueil_view(request):
+    from datetime import timedelta
+    from collections import Counter
+
+    maintenant = timezone.localtime()
+    heure = maintenant.hour
+    salutation = 'Bonjour' if 5 <= heure < 13 else ('Bon après-midi' if heure < 18 else 'Bonsoir')
+
     analyses = Marche.objects.exclude(dernier_score_anomalie__isnull=True)
+    scores = list(analyses.values_list('dernier_score_anomalie', flat=True))
+    nb = len(scores)
+    nb_faible = sum(1 for s in scores if s >= 70)
+    nb_moyen = sum(1 for s in scores if 40 <= s < 70)
+    nb_eleve = nb - nb_faible - nb_moyen
+
+    def pct(x):
+        return round(x / nb * 100, 2) if nb else 0
+
+    # Activité des 14 derniers jours (toutes les analyses terminées)
+    debut = (maintenant - timedelta(days=13)).replace(hour=0, minute=0, second=0, microsecond=0)
+    taches = AnalysisTask.objects.filter(statut='TERMINE', date_creation__gte=debut)
+    par_jour = Counter(timezone.localtime(t).date() for t in taches.values_list('date_creation', flat=True))
+    jours_fr = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']
+    activite = []
+    for i in range(14):
+        jour = (debut + timedelta(days=i)).date()
+        activite.append({
+            'jour': jour,
+            'court': jours_fr[jour.weekday()],
+            'nombre': par_jour.get(jour, 0),
+            'aujourdhui': jour == maintenant.date(),
+        })
+    max_jour = max([j['nombre'] for j in activite] + [1])
+    for j in activite:
+        j['hauteur'] = '%.2f' % (j['nombre'] / max_jour * 100)
+    semaine = sum(j['nombre'] for j in activite[7:])
+    semaine_precedente = sum(j['nombre'] for j in activite[:7])
+
+    # Entité la plus signalée
+    par_entite = Counter()
+    for entite, anomalies in analyses.values_list('entite', 'dernieres_anomalies'):
+        if anomalies:
+            par_entite[entite or 'Entité non renseignée'] += len(anomalies)
+    entite_signalee = par_entite.most_common(1)[0] if par_entite else None
+
+    en_cours = AnalysisTask.objects.filter(user=request.user, statut='EN_COURS').order_by('-date_creation')
+
     context = {
         'page_title': 'Accueil',
         'active_page': 'accueil',
+        'salutation': salutation,
+        'aujourdhui': maintenant,
         'total_marches': Marche.objects.count(),
-        'marches_analyses': analyses.count(),
+        'marches_analyses': nb,
         'conversations': Conversation.objects.filter(user=request.user).count(),
-        'dernieres_analyses': analyses.order_by('-derniere_analyse_date')[:5],
+        'risque': {
+            'faible': nb_faible, 'moyen': nb_moyen, 'eleve': nb_eleve,
+            'pct_faible': '%.2f' % pct(nb_faible), 'pct_moyen': '%.2f' % pct(nb_moyen),
+            'pct_eleve': '%.2f' % pct(nb_eleve),
+        },
+        'activite': activite,
+        'analyses_semaine': semaine,
+        'ecart_semaine': semaine - semaine_precedente,
+        'entite_signalee': entite_signalee,
+        'taches_en_cours': en_cours,
     }
     return render(request, 'dashboard/accueil.html', context)
+
+
+_TYPES_HISTORIQUE = [
+    ('', 'Toutes les analyses'),
+    ('ANOMALIE', "Détection d'anomalies"),
+    ('CONFORMITE', 'Conformité'),
+]
+_STATUTS_HISTORIQUE = [
+    ('', 'Tous les statuts'),
+    ('TERMINE', 'Terminée'),
+    ('EN_COURS', 'En cours'),
+    ('ERREUR', 'En erreur'),
+]
+
+
+@login_required
+def historique_view(request):
+    from django.core.paginator import Paginator
+    from django.db.models import Q
+
+    _nettoyer_taches_orphelines(request.user)
+    f = {
+        'type': request.GET.get('type', ''),
+        'statut': request.GET.get('statut', ''),
+        'q': request.GET.get('q', '').strip(),
+    }
+    taches = AnalysisTask.objects.filter(user=request.user).select_related('marche').order_by('-date_creation')
+    total = taches.count()
+    if f['type'] in dict(_TYPES_HISTORIQUE) and f['type']:
+        taches = taches.filter(type_tache=f['type'])
+    if f['statut'] in dict(_STATUTS_HISTORIQUE) and f['statut']:
+        taches = taches.filter(statut=f['statut'])
+    if f['q']:
+        taches = taches.filter(
+            Q(nom_fichier__icontains=f['q']) | Q(marche__reference__icontains=f['q']) | Q(marche__entite__icontains=f['q'])
+        )
+
+    page = Paginator(taches, 20).get_page(request.GET.get('page'))
+    for t in page:
+        t.score = None
+        t.nb_points = 0
+        t.niveau = ''
+        if t.statut == 'TERMINE':
+            res = t.resultat or {}
+            if t.type_tache == 'ANOMALIE':
+                t.score = res.get('score')
+                if t.score is None and t.marche:
+                    t.score = t.marche.dernier_score_anomalie
+                t.niveau = _niveau_risque(t.score)
+                t.nb_points = len(res.get('anomalies_detail') or [])
+            else:
+                t.nb_points = len(res.get('anomalies') or [])
+
+    params = request.GET.copy()
+    params.pop('page', None)
+    context = {
+        'page_title': 'Historique',
+        'active_page': 'historique',
+        'page_obj': page,
+        'filtres': f,
+        'nb_filtres_actifs': sum(1 for v in f.values() if v),
+        'choix_types': _TYPES_HISTORIQUE,
+        'choix_statuts': _STATUTS_HISTORIQUE,
+        'total': total,
+        'query_sans_page': params.urlencode(),
+    }
+    return render(request, 'dashboard/historique.html', context)
 
 
 # Filtres du tableau de bord
@@ -450,7 +582,9 @@ def detection_anomalie_view(request):
 
     # Pas d'upload dans cette requête : on affiche l'état de la dernière tâche
     _nettoyer_taches_orphelines(request.user)
-    tache = AnalysisTask.objects.filter(user=request.user, type_tache='ANOMALIE').first()
+    taches = AnalysisTask.objects.filter(user=request.user, type_tache='ANOMALIE')
+    tache = taches.filter(id=request.GET['tache']).first() if _uuid_valide(request.GET.get('tache')) else None
+    tache = tache or taches.first()
     if tache:
         context['tache'] = tache
         if tache.statut == 'TERMINE':
@@ -720,7 +854,9 @@ def conformite_view(request):
             return render(request, 'dashboard/conformite.html', context)
 
     _nettoyer_taches_orphelines(request.user)
-    tache = AnalysisTask.objects.filter(user=request.user, type_tache='CONFORMITE').first()
+    taches = AnalysisTask.objects.filter(user=request.user, type_tache='CONFORMITE')
+    tache = taches.filter(id=request.GET['tache']).first() if _uuid_valide(request.GET.get('tache')) else None
+    tache = tache or taches.first()
     if tache:
         context['tache'] = tache
         context['nom_fichier'] = tache.nom_fichier

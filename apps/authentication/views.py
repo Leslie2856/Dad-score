@@ -27,7 +27,7 @@ def login_view(request):
     """
     # Si l'utilisateur est déjà connecté, rediriger vers le dashboard
     if request.user.is_authenticated:
-        return HttpResponseRedirect(reverse('dashboard:dashboard'))
+        return HttpResponseRedirect(reverse('dashboard:accueil'))
     
     if request.method == 'POST':
         # Récupération des identifiants depuis le formulaire
@@ -41,8 +41,7 @@ def login_view(request):
         if user is not None:
             # Connexion réussie
             login(request, user)
-            messages.success(request, 'Connexion réussie ! Bienvenue sur DAD-SCORE.')
-            return redirect('dashboard:dashboard')
+            return redirect('dashboard:accueil')
         else:
             # Échec de l'authentification
             messages.error(request, 'Email ou mot de passe incorrect.')

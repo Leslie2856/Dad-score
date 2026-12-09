@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.4">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.5">
     <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
 
     {% block extra_head %}{% endblock %}
@@ -47,6 +47,9 @@
                     </a>
                     <a href="{% url 'dashboard:conformite' %}" class="nav-item {% if active_page == 'conformite' %}active{% endif %}">
                         <i class="fas fa-scale-balanced"></i><span>Conformité</span>
+                    </a>
+                    <a href="{% url 'dashboard:historique' %}" class="nav-item {% if active_page == 'historique' %}active{% endif %}">
+                        <i class="fas fa-clock-rotate-left"></i><span>Historique</span>
                     </a>
 
                     <p class="nav-section-label">S'informer</p>
