@@ -16,6 +16,7 @@ from django.http import HttpResponse, JsonResponse
 import logging
 import csv
 import json
+import re
 import threading
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from concurrent.futures import ThreadPoolExecutor
@@ -339,25 +340,98 @@ def dashboard_view(request):
     for sc in scores:
         tranches[min(int(sc // 10), 9)] += 1
 
-    # Évolution du score moyen dans le temps (par semaine, ou par mois si la période est longue)
-    dates_ok = [m for m in liste if m.derniere_analyse_date]
-    evolution = {'labels': [], 'moyennes': [], 'nombres': []}
-    if dates_ok:
-        dmin = min(timezone.localtime(m.derniere_analyse_date).date() for m in dates_ok)
-        dmax = max(timezone.localtime(m.derniere_analyse_date).date() for m in dates_ok)
-        par_mois = (dmax - dmin).days > 120
-        groupes = {}
-        for m in dates_ok:
-            d = timezone.localtime(m.derniere_analyse_date).date()
-            cle = (d.year, d.month) if par_mois else (d - timedelta(days=d.weekday()))
-            groupes.setdefault(cle, []).append(m.dernier_score_anomalie)
+    # Activité : analyses réalisées (détection et conformité), par mois ou par semaine
+    taches_periode = AnalysisTask.objects.filter(statut='TERMINE')
+    if f['periode'] in {p for p, _ in _PERIODES if p}:
+        taches_periode = taches_periode.filter(date_creation__gte=timezone.now() - timedelta(days=int(f['periode'])))
+    activite = {'labels': [], 'anomalie': [], 'conformite': [], 'unite': 'mois'}
+    lignes = [(timezone.localtime(d).date(), t) for d, t in taches_periode.values_list('date_creation', 'type_tache')]
+    if lignes:
+        dmin = min(d for d, _ in lignes)
+        dmax = max(d for d, _ in lignes)
+        par_semaine = (dmax - dmin).days <= 62
+        activite['unite'] = 'semaine' if par_semaine else 'mois'
         mois_fr = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
-        for cle in sorted(groupes):
-            vals = groupes[cle]
-            evolution['labels'].append(f"{mois_fr[cle[1] - 1]} {cle[0]}" if par_mois else f"sem. du {cle.strftime('%d/%m')}")
-            evolution['moyennes'].append(round(sum(vals) / len(vals), 1))
-            evolution['nombres'].append(len(vals))
-        evolution['unite'] = 'mois' if par_mois else 'semaine'
+        cle_de = (lambda d: d - timedelta(days=d.weekday())) if par_semaine else (lambda d: (d.year, d.month))
+        # toutes les périodes entre la première et la dernière, même vides
+        cles = []
+        c = cle_de(dmin)
+        while c <= cle_de(dmax):
+            cles.append(c)
+            if par_semaine:
+                c = c + timedelta(days=7)
+            else:
+                c = (c[0] + (c[1] // 12), c[1] % 12 + 1)
+        compte = Counter((cle_de(d), t) for d, t in lignes)
+        for c in cles:
+            activite['labels'].append(f"sem. du {c.strftime('%d/%m')}" if par_semaine else f"{mois_fr[c[1] - 1]} {c[0]}")
+            activite['anomalie'].append(compte.get((c, 'ANOMALIE'), 0))
+            activite['conformite'].append(compte.get((c, 'CONFORMITE'), 0))
+
+    # Marchés similaires retrouvés lors des détections
+    sim_nb, sim_best = [], []
+    sim_refs = Counter()
+    for res in taches_periode.filter(type_tache='ANOMALIE', marche_id__in=[m.id for m in liste]).values_list('marches_similaires', flat=True):
+        res = res or []
+        sim_nb.append(len(res))
+        pcts = [float(x.get('score_pct') or 0) for x in res if isinstance(x, dict)]
+        if pcts:
+            sim_best.append(max(pcts))
+        for x in res:
+            if isinstance(x, dict) and x.get('marche') and x['marche'].get('reference'):
+                sim_refs[str(x['marche']['reference']).split(',')[0].strip()] += 1
+    similaires = {
+        'analyses': len(sim_nb),
+        'moyenne': round(sum(sim_nb) / len(sim_nb), 1) if sim_nb else 0,
+        'meilleure': round(sum(sim_best) / len(sim_best)) if sim_best else 0,
+        'plus_frequents': sim_refs.most_common(5),
+    }
+    max_sim = similaires['plus_frequents'][0][1] if similaires['plus_frequents'] else 1
+    similaires['plus_frequents'] = [(r, n, n / max_sim * 100) for r, n in similaires['plus_frequents']]
+
+    # Conformité des avis (seul le filtre de période s'applique)
+    _CATEGORIES_NC = [
+        ('Garanties', ('garantie', 'caution', 'cautionnement')),
+        ('Délais', ('délai', 'delai', 'date', 'jours', 'validité', 'validite')),
+        ('Seuils et procédure', ('seuil', 'procédure', 'procedure', 'mode de passation', 'montant')),
+        ('Pièces exigées', ('pièce', 'piece', 'document', 'attestation', 'agrément', 'agrement', 'certificat')),
+        ('Publication et mentions', ('publication', 'mention', 'avis', 'publicité', 'publicite')),
+        ('Qualification des candidats', ('qualification', 'expérience', 'experience', 'capacité', 'capacite', 'chiffre')),
+    ]
+    conf_taches = list(taches_periode.filter(type_tache='CONFORMITE').values_list('resultat', flat=True))
+    nb_conf_ok = 0
+    nb_nc = 0
+    cat_nc = Counter()
+    textes_nc = Counter()
+    for res in conf_taches:
+        anomalies = (res or {}).get('anomalies') or []
+        if not anomalies:
+            nb_conf_ok += 1
+        nb_nc += len(anomalies)
+        for a in anomalies:
+            if not isinstance(a, dict):
+                continue
+            critere = str(a.get('critere') or '').lower()
+            cat = next((nom for nom, mots in _CATEGORIES_NC if any(m in critere for m in mots)), 'Autres points')
+            cat_nc[cat] += 1
+            texte = re.sub(r'\.(pdf|docx?|txt)$', '', str(a.get('reference_reglementaire') or '').strip(), flags=re.I)
+            if texte:
+                textes_nc[texte.replace('_', ' ')[:70]] += 1
+    nb_conf = len(conf_taches)
+    cat_top = cat_nc.most_common(6)
+    max_cat = cat_top[0][1] if cat_top else 1
+    textes_top = textes_nc.most_common(5)
+    max_txt = textes_top[0][1] if textes_top else 1
+    conformite = {
+        'total': nb_conf,
+        'conformes': nb_conf_ok,
+        'non_conformes': nb_conf - nb_conf_ok,
+        'pct_conformes': round(nb_conf_ok / nb_conf * 100) if nb_conf else 0,
+        'nb_nc': nb_nc,
+        'nc_par_avis': (nb_nc / nb_conf) if nb_conf else 0,
+        'categories': [(c, n, n / max_cat * 100) for c, n in cat_top],
+        'textes': [(t, n, n / max_txt * 100) for t, n in textes_top],
+    }
 
     # Score moyen par procédure
     par_proc = {}
@@ -424,10 +498,12 @@ def dashboard_view(request):
         'procedures': procedures,
         'top_attributaires': [(a, n, n / max_attrib * 100) for a, n in top_attrib],
         'chart_tranches': json.dumps(tranches),
-        'chart_evolution': json.dumps(evolution, ensure_ascii=False),
+        'chart_activite': json.dumps(activite, ensure_ascii=False),
+        'activite_unite': activite['unite'],
+        'similaires': similaires,
+        'conformite': conformite,
         'chart_concurrence': json.dumps(concurrence, ensure_ascii=False),
         'nb_concurrence': len(concurrence),
-        'evolution_unite': evolution.get('unite', 'semaine'),
     }
     return render(request, 'dashboard/dashboard.html', context)
 
