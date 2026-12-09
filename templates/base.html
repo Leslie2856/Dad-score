@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.6">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.7">
     <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
 
     {% block extra_head %}{% endblock %}
@@ -118,5 +118,39 @@
 
     <script src="{% static 'js/main.js' %}"></script>
     {% block extra_scripts %}{% endblock %}
+    <script>
+    /* Filtres appliqués automatiquement : changement de liste = mise à jour immédiate,
+       recherche = mise à jour après une courte pause dans la frappe ou sur Entrée. */
+    (function () {
+        document.querySelectorAll('form[data-filtres-auto]').forEach(function (form) {
+            var envoyer = function () {
+                form.classList.add('is-loading');
+                var champ = document.activeElement;
+                if (champ && champ.type === 'search') {
+                    try { sessionStorage.setItem('filtre-focus', champ.id); } catch (e) {}
+                }
+                form.submit();
+            };
+            form.querySelectorAll('select').forEach(function (sel) {
+                sel.addEventListener('change', envoyer);
+            });
+            form.querySelectorAll('input[type="search"]').forEach(function (inp) {
+                var depart = inp.value, minuterie = null;
+                inp.addEventListener('input', function () {
+                    clearTimeout(minuterie);
+                    minuterie = setTimeout(function () {
+                        if (inp.value.trim() !== depart.trim()) envoyer();
+                    }, 800);
+                });
+            });
+            try {
+                var id = sessionStorage.getItem('filtre-focus');
+                sessionStorage.removeItem('filtre-focus');
+                var cible = id && document.getElementById(id);
+                if (cible) { cible.focus(); var n = cible.value.length; cible.setSelectionRange(n, n); }
+            } catch (e) {}
+        });
+    })();
+    </script>
 </body>
 </html>

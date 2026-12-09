@@ -9,37 +9,42 @@
     </div>
 
     {% if total %}
-    <form class="filter-bar filter-bar-hist" method="get" action="" aria-label="Filtres de l'historique">
+    <form data-filtres-auto class="filter-bar filter-bar-hist" method="get" action="" aria-label="Filtres de l'historique">
         <div class="filter-field filter-search">
             <label for="h-q">Rechercher</label>
             <div class="filter-input-icon">
                 <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="h-q" name="q" value="{{ filtres.q }}" placeholder="Nom du fichier, référence ou entité">
+                <input type="search" id="h-q" name="q" {% if filtres.q %}class="is-set"{% endif %} value="{{ filtres.q }}" placeholder="Nom du fichier, référence ou entité">
             </div>
         </div>
         <div class="filter-field">
             <label for="h-type">Type d'analyse</label>
-            <select id="h-type" name="type">
+            <select id="h-type" name="type" {% if filtres.type %}class="is-set"{% endif %}>
                 {% for v, l in choix_types %}<option value="{{ v }}" {% if filtres.type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
             </select>
         </div>
         <div class="filter-field">
             <label for="h-statut">Statut</label>
-            <select id="h-statut" name="statut">
+            <select id="h-statut" name="statut" {% if filtres.statut %}class="is-set"{% endif %}>
                 {% for v, l in choix_statuts %}<option value="{{ v }}" {% if filtres.statut == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
             </select>
         </div>
-        <div class="filter-actions">
-            <button type="submit" class="btn btn-primary">Appliquer</button>
-            {% if nb_filtres_actifs %}<a class="btn btn-secondary" href="{% url 'dashboard:historique' %}">Effacer</a>{% endif %}
-        </div>
+        <button type="submit" class="sr-only">Filtrer</button>
     </form>
+    {% if nb_filtres_actifs %}
+    <p class="filter-summary">
+        <i class="fas fa-filter"></i>
+        <span>{{ page_obj.paginator.count }} analyse{{ page_obj.paginator.count|pluralize }} sur {{ total }} correspond{{ page_obj.paginator.count|pluralize:"ent" }} à {{ nb_filtres_actifs }} filtre{{ nb_filtres_actifs|pluralize }}.</span>
+        <a class="filter-clear" href="{% url 'dashboard:historique' %}"><i class="fas fa-xmark"></i> Effacer les filtres</a>
+    </p>
+    {% else %}
+    <p class="filter-summary filter-hint"><i class="fas fa-circle-info"></i> Les résultats se mettent à jour dès que vous changez un filtre.</p>
+    {% endif %}
 
     {% if page_obj.paginator.count %}
     <section class="recent-analyses" aria-label="Analyses">
         <div class="hist-head">
             <h4><i class="fas fa-clock-rotate-left"></i> {{ page_obj.paginator.count }} analyse{{ page_obj.paginator.count|pluralize }}</h4>
-            {% if nb_filtres_actifs %}<span class="panel-sub">sur {{ total }} au total</span>{% endif %}
         </div>
         <table class="data-table hist-table">
             <thead>

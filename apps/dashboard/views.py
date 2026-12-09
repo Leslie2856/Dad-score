@@ -230,9 +230,9 @@ _PERIODES = [
 ]
 _RISQUES = [
     ('', 'Tous les niveaux'),
-    ('faible', 'Faible risque (70 et plus)'),
-    ('moyen', 'À vérifier (40 à 69)'),
-    ('eleve', 'Risque élevé (moins de 40)'),
+    ('faible', 'Faible risque'),
+    ('moyen', 'À vérifier'),
+    ('eleve', 'Risque élevé'),
 ]
 _LIBELLES_TYPES_ANOMALIES = {
     'collusion': 'Collusion / entente',

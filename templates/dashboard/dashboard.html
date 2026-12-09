@@ -10,51 +10,51 @@
 
     {% if marches_analyses_exist %}
 
-    <form class="filter-bar" method="get" action="" aria-label="Filtres du tableau de bord">
+    <form data-filtres-auto class="filter-bar" method="get" action="" aria-label="Filtres du tableau de bord">
         <div class="filter-field filter-search">
             <label for="f-q">Rechercher</label>
             <div class="filter-input-icon">
                 <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="f-q" name="q" value="{{ filtres.q }}" placeholder="Référence, objet ou entité">
+                <input type="search" id="f-q" name="q" {% if filtres.q %}class="is-set"{% endif %} value="{{ filtres.q }}" placeholder="Référence, objet ou entité">
             </div>
         </div>
         <div class="filter-field">
             <label for="f-periode">Période d'analyse</label>
-            <select id="f-periode" name="periode">
+            <select id="f-periode" name="periode" {% if filtres.periode %}class="is-set"{% endif %}>
                 {% for v, l in choix_periodes %}<option value="{{ v }}" {% if filtres.periode == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
             </select>
         </div>
         <div class="filter-field">
             <label for="f-entite">Entité contractante</label>
-            <select id="f-entite" name="entite">
+            <select id="f-entite" name="entite" {% if filtres.entite %}class="is-set"{% endif %}>
                 <option value="">Toutes les entités</option>
                 {% for e in choix_entites %}<option value="{{ e }}" {% if filtres.entite == e %}selected{% endif %}>{{ e|truncatechars:60 }}</option>{% endfor %}
             </select>
         </div>
         <div class="filter-field">
             <label for="f-procedure">Procédure</label>
-            <select id="f-procedure" name="procedure">
+            <select id="f-procedure" name="procedure" {% if filtres.procedure %}class="is-set"{% endif %}>
                 <option value="">Toutes les procédures</option>
                 {% for p in choix_procedures %}<option value="{{ p }}" {% if filtres.procedure == p %}selected{% endif %}>{{ p|truncatechars:50 }}</option>{% endfor %}
             </select>
         </div>
         <div class="filter-field">
             <label for="f-risque">Niveau de risque</label>
-            <select id="f-risque" name="risque">
+            <select id="f-risque" name="risque" {% if filtres.risque %}class="is-set"{% endif %}>
                 {% for v, l in choix_risques %}<option value="{{ v }}" {% if filtres.risque == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
             </select>
         </div>
-        <div class="filter-actions">
-            <button type="submit" class="btn btn-primary">Appliquer</button>
-            {% if nb_filtres_actifs %}<a class="btn btn-secondary" href="{% url 'dashboard:dashboard' %}">Effacer</a>{% endif %}
-        </div>
+        <button type="submit" class="sr-only">Filtrer</button>
     </form>
 
     {% if nb_filtres_actifs %}
     <p class="filter-summary">
         <i class="fas fa-filter"></i>
-        {{ nb_resultats }} marché{{ nb_resultats|pluralize }} sur {{ statistiques.total_analyses }} correspond{{ nb_resultats|pluralize:"ent" }} à {{ nb_filtres_actifs }} filtre{{ nb_filtres_actifs|pluralize }}.
+        <span>{{ nb_resultats }} marché{{ nb_resultats|pluralize }} sur {{ statistiques.total_analyses }} correspond{{ nb_resultats|pluralize:"ent" }} à {{ nb_filtres_actifs }} filtre{{ nb_filtres_actifs|pluralize }}.</span>
+        <a class="filter-clear" href="{% url 'dashboard:dashboard' %}"><i class="fas fa-xmark"></i> Effacer les filtres</a>
     </p>
+    {% else %}
+    <p class="filter-summary filter-hint"><i class="fas fa-circle-info"></i> Les résultats se mettent à jour dès que vous changez un filtre.</p>
     {% endif %}
 
     <section class="kpi-strip" aria-label="Indicateurs">
