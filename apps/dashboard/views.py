@@ -656,14 +656,41 @@ _LIBELLES_TYPE = {
 }
 
 
+# Étiquette affichée sur chaque anomalie calculée : sa nature, plutôt que « Collusion »
+_ETIQUETTES_NATURE = {
+    'Identifiants partagés (IFU, RCCM, téléphone)': ('Société-écran possible', 'fa-id-card'),
+    'IFU ou RCCM différents pour une même entreprise': ('IFU incohérent', 'fa-fingerprint'),
+    'Même attributaire sur plusieurs lots': ('Plusieurs lots', 'fa-layer-group'),
+    'Offres de couverture': ('Offres de couverture', 'fa-stairs'),
+    'Rotation / concentration des attributaires': ('Concentration des attributions', 'fa-rotate'),
+    'Montant atypique': ('Montant atypique', 'fa-chart-bar'),
+    'Entente / collusion': ('Entente possible', 'fa-people-arrows'),
+}
+
+
+def _montants_a_la_francaise(texte: str) -> str:
+    """Anciens résultats : « 13,200,000 FCFA » -> « 13 200 000 F CFA », « 176% » -> « 176 % »."""
+    import re
+    texte = re.sub(r"(\d{1,3}(?:,\d{3})+)(?:\.\d+)?\s*FCFA",
+                   lambda m: m.group(1).replace(",", "\u202f") + "\u00a0F\u00a0CFA", str(texte))
+    texte = re.sub(r"(\d)\s*FCFA\b", "\\1\u00a0F\u00a0CFA", texte)
+    texte = re.sub(r"(\d)%", "\\1\u00a0%", texte)
+    texte = re.sub(r"(\d)\.(\d)(\u00a0%)", "\\1,\\2\\3", texte)
+    return texte.replace("marchés similaires en base", "marchés comparables en base")
+
+
 def _preparer_affichage_resultat(resultat):
     """Dédoublonne/trie les anomalies (y compris des anciens résultats) et ajoute
     les libellés d'affichage."""
     resultat = dict(resultat or {})
     anomalies = _fusionner_anomalies(resultat.get('anomalies_detail', []))
     for a in anomalies:
-        libelle, icone = _LIBELLES_TYPE.get(str(a.get('type') or 'ia').lower(), ('Analyse IA', 'fa-robot'))
+        type_ = str(a.get('type') or 'ia').lower()
+        libelle, icone = _LIBELLES_TYPE.get(type_, ('Analyse IA', 'fa-robot'))
+        if type_ in ('collusion', 'statistique'):
+            libelle, icone = _ETIQUETTES_NATURE.get(_categorie_anomalie(a), (libelle, icone))
         a['type_label'], a['type_icon'] = libelle, icone
+        a['description'] = _montants_a_la_francaise(a.get('description', ''))
         if not a.get('titre'):
             # « Titre : explication » -> titre séparé
             desc = str(a.get('description', ''))

@@ -78,12 +78,22 @@ def _detect_anomalies_statistiques(marche: Marche) -> list:
                     'type': 'statistique',
                     'gravite': 'elevee' if abs(ecart) >= 0.6 else 'moyenne',
                     'description': (
-                        f"[{_court(lot.nom_lot)}] Montant de {s.nom} ({m:,.0f} FCFA) {sens} de "
-                        f"{abs(ecart)*100:.0f}% à la médiane des marchés comparables "
-                        f"({mediane:,.0f} FCFA, {len(historique)} marchés similaires en base)."
+                        f"[{_court(lot.nom_lot)}] Montant de {s.nom} ({_fcfa(m)}) {sens} de "
+                        f"{abs(ecart)*100:.0f}\u00a0% à la médiane des marchés comparables "
+                        f"({_fcfa(mediane)}, {len(historique)} marchés comparables en base)."
                     ),
                 })
     return anomalies
+
+
+def _fcfa(v) -> str:
+    """13200000 -> « 13 200 000 F CFA » (espace insécable entre les milliers)."""
+    return f"{v:,.0f}".replace(",", "\u202f") + "\u00a0F\u00a0CFA"
+
+
+def _pct1(x) -> str:
+    """0.0123 -> « 1,2 % »."""
+    return f"{x * 100:.1f}".replace(".", ",") + "\u00a0%"
 
 
 def _rccm_complet(v):
@@ -181,7 +191,7 @@ def _detect_cover_bidding(marche: Marche) -> list:
                 'type': 'collusion', 'gravite': 'moyenne',
                 'description': (
                     f"[{_court(lot.nom_lot)}] Les {len(montants)} offres progressent avec un écart "
-                    f"quasi constant (variabilité {ecart_type*100:.1f}%) — schéma typique "
+                    f"quasi constant (variabilité {_pct1(ecart_type)}) — schéma typique "
                     f"d'offres de couverture concertées."
                 ),
             })
